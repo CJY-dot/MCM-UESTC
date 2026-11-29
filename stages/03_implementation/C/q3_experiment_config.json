@@ -1,0 +1,35 @@
+{
+  "schema": "mcm-uestc.q3-experiment/1",
+  "baseline_sha": "17fa1b9ddd0389e1d8cbe7309d2e939e71739bf5",
+  "seed": 20261129,
+  "fault_label": "INJECTED SCENARIO",
+  "g0_manifest_sha256": "c01157f16f3873e7699d53277fee580ce4769c1643ea805693becec61ef39673",
+  "historical": {"windows": ["Q1W01", "Q1W07"], "condition": "main", "replicate_ids": [0, 31]},
+  "synthetic": {"scenario": "S2", "replicate_ids": [40, 41, 42]},
+  "rolling": {"lookahead_s": 1800, "expanded_lookahead_s": 3600, "max_alternatives": 4, "max_steps": 5},
+  "experiments": {
+    "F0": {"source": "historical", "faults": []},
+    "F1": {"source": "historical", "faults": [
+      {"kind": "root_delay", "target": "first_available_root", "duration_s": 300, "notice_lag_s": 60, "clear_lag_s": 0}
+    ]},
+    "F2": {"source": "historical", "faults": [
+      {"kind": "service_gate", "target": "LF1", "start_s": 800, "duration_s": 600, "notice_lag_s": 120, "clear_lag_s": 60}
+    ]},
+    "F3": {"source": "synthetic", "faults": [
+      {"kind": "root_delay", "target": "B:refine", "duration_s": 120, "notice_lag_s": 30, "clear_lag_s": 30},
+      {"kind": "service_gate", "target": "LF1", "start_s": 780, "duration_s": 240, "notice_lag_s": 90, "clear_lag_s": 30}
+    ]},
+    "F4": {"source": "synthetic", "fault_template": {
+      "kind": "root_delay", "target": "B:refine", "notice_lag_s": 0, "clear_lag_s": 0
+    }, "duration_s": [0, 120, 300, 600, 1200, 2400]}
+  },
+  "pre_registration": {
+    "uncertainty": "Condition-wise paired replay, descriptive only. No operational fault probabilities.",
+    "F1": "300 s follows the stated 10:30 to 10:35 example. First nominal eligible root in each window.",
+    "F2": "Gate begins before the 900 s first LF1 start in the frozen main records. A 600 s outage and the reporting lags are controlled assumptions.",
+    "F3": "Uses the frozen A2 S2 geometry and shared-crane design. A two-minute root delay is crossed with a short LF1 start gate around the first scheduled service; observed competition or yielding is checked after replay.",
+    "F4": "Sweep surrounds the 300 s statement example and spans the synthetic 2300 s seating target and 3000 s observation window.",
+    "denominators": "Frozen required_in_ef_scope and plan_target_s at or before the fixed cutoff. Input-blocked EF tasks stay in the fixed denominator.",
+    "synthetic_crane_extension": "Stage 02 C cases 4.1 and 4.3, under declared elementary rail and repair parameters."
+  }
+}
