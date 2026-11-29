@@ -1,0 +1,392 @@
+{
+  "schema": "mcm-uestc.q3-evidence-ledger/1",
+  "date": "2026-11-29",
+  "baseline_sha": "17fa1b9ddd0389e1d8cbe7309d2e939e71739bf5",
+  "configuration_sha256": "db06430a3b88c82cfb2be3a3daf1d913221e0cd443f01a83687df3ea94b99c71",
+  "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+  "public_summary_sha256": "53480224ca0b4624939f90f69c3e49f0389454610201a2ca3abaacc0914c23cf",
+  "claims": [
+    {
+      "claim_id": "Q3-01",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F0 和 F4 零扰动"
+      },
+      "source": [
+        "Q2 冻结返修主条件、A2 S2 合成正式档",
+        "stages/03_implementation/C/q3_experiment_summary.json#/f0_exact_q2_fcfs",
+        "stages/03_implementation/C/q3_experiment_summary.json#/f4_zero_exact_a2_fcfs"
+      ],
+      "code": [
+        "code/dispatch/q3_scheduler.py",
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "各方案四个历史对象和三个零扰动 S2 对象与 FCFS 归档精确相等。",
+      "evidence_status": "VERIFIED",
+      "applicability": "W01/W07 重复 0、31 及 S2 40–42",
+      "paper_text": "用作 Q2 行为回归。"
+    },
+    {
+      "claim_id": "Q3-02",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F1–F4/F3B 共同输入与故障公告"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_config.json",
+        "stages/03_implementation/C/Q3_INDEPENDENT_REVIEW.md"
+      ],
+      "code": [
+        "code/dispatch/q3_scheduler.py",
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "36 对、108 策略结果。共享随机带、版本、物理约束、公告前实际前缀和参考预约。",
+      "evidence_status": "VERIFIED",
+      "applicability": "所选历史输入和合成条件，无故障率估计",
+      "paper_text": "说明配对单位和可见限制。"
+    },
+    {
+      "claim_id": "Q3-03",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F1 W01/W07"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F1~1Q1W01",
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F1~1Q1W07",
+        "problem/questions.json"
+      ],
+      "code": [
+        "code/dispatch/q3_scheduler.py",
+        "code/dispatch/q3_audit.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "300 s 上游延迟后，A/B/C 平均 EF 完工 W01 为 0/3/3，W07 为 0/4/4。完整恢复窗末右截尾。",
+      "evidence_status": "CONDITIONAL",
+      "applicability": "每窗两个冻结重复，固定 A 仅保留精确参考预约",
+      "paper_text": "作为条件流程实例。"
+    },
+    {
+      "claim_id": "Q3-04",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F2 W01/W07"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F2~1Q1W01",
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F2~1Q1W07"
+      ],
+      "code": [
+        "code/dispatch/q3_scheduler.py",
+        "code/dispatch/q3_audit.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "LF1 工序门在各次实际命中。EF 完工 W01 为 1/3/3、W07 为 2/3/3，完整恢复均右截尾。",
+      "evidence_status": "CONDITIONAL",
+      "applicability": "LF1 闭门，新开工暂停且在制允许继续",
+      "paper_text": "分开说明物理门、发生公告和恢复确认。"
+    },
+    {
+      "claim_id": "Q3-05",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F3 S2"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F3~1S2",
+        "stages/03_implementation/C/Q3_EXPERIMENT_REPORT.md"
+      ],
+      "code": [
+        "code/dispatch/q3_scheduler.py",
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "存在真实模型让行和候选竞争。A/B/C 准点 1/1/2，C 恢复 1,673.5 s，A/B 2,107.162 s。",
+      "evidence_status": "CONDITIONAL",
+      "applicability": "合成三重复，LF1 门未命中开工",
+      "paper_text": "解释根延迟与共轨机制，不归因于双门交互。"
+    },
+    {
+      "claim_id": "Q3-06",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F3B S2"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups/F3B~1S2",
+        "stages/03_implementation/C/q3_experiment_config.json"
+      ],
+      "code": [
+        "code/dispatch/q3_experiments.py",
+        "code/dispatch/q3_audit.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "双门均实际命中。A/B/C 座包准点 0/1/2。C 3/3 观察恢复 2,180.5 s，A/B 3/3 右截尾。",
+      "evidence_status": "CONDITIONAL",
+      "applicability": "覆盖检查后预登记的补充三次对照",
+      "paper_text": "报告恢复定义、截尾与固定分母。"
+    },
+    {
+      "claim_id": "Q3-07",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F4 六强度"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/groups",
+        "stages/03_implementation/C/Q3_EXPERIMENT_REPORT.md"
+      ],
+      "code": [
+        "code/dispatch/q3_audit.py",
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "C 在 120/300 s 有严格见证。600 s 的 B/C 交付均为 5、均有 1 项准点且观察恢复。1200/2400 s 至少迟 165/1365 s，完整见证未定。",
+      "evidence_status": "CONDITIONAL",
+      "applicability": "离散压力测试，软计划界与真实硬界有别",
+      "paper_text": "报告已观察强度点、界和未定。"
+    },
+    {
+      "claim_id": "Q3-08",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "Stage 02 停轨与内部净距"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/crane_extension",
+        "stages/02_modeling/C/C_validation_plan.md"
+      ],
+      "code": [
+        "code/dispatch/q3_crane.py",
+        "code/dispatch/tests/test_q3_crane.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "持续障碍给唯一合格车的 42 m 上界。内部净距 8 m 低于 9 m，尽管两端各 10 m。",
+      "evidence_status": "VERIFIED",
+      "applicability": "固定拓扑、无旁路及声明门槛",
+      "paper_text": "可给解析图和正负对照。"
+    },
+    {
+      "claim_id": "Q3-09",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "Stage 02 带载受控故障"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/crane_extension",
+        "stages/03_implementation/C/Q3_INDEPENDENT_REVIEW.md"
+      ],
+      "code": [
+        "code/dispatch/q3_crane.py",
+        "code/dispatch/tests/test_q3_crane.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "2 s 故障后 5 s 停于 16 m，9 s 确认后续行，46/3 s 安全交付，15 s 后续预约失效。跨车同包依赖拒绝发布单车见证。",
+      "evidence_status": "VERIFIED",
+      "applicability": "受控单车、固定邻车、具名接收许可",
+      "paper_text": "报告物理状态继承和需要联合修复的边界。"
+    },
+    {
+      "claim_id": "Q3-10",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "正式及反例的证书范围"
+      },
+      "source": [
+        "stages/03_implementation/C/Q3_INDEPENDENT_REVIEW.md",
+        "stages/03_implementation/C/Q3_EXPERIMENT_REPORT.md"
+      ],
+      "code": [
+        "code/dispatch/q3_audit.py",
+        "code/dispatch/tests/test_q3_audit.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "正式 21 条零扰动、12 条严格见证、75 条未定。S1 控制中软界必迟且有安全晚交，硬界有不可行证书。",
+      "evidence_status": "VERIFIED",
+      "applicability": "区别计划达成、观测恢复、软截止下界和硬约束",
+      "paper_text": "报告四种判定，未定保持未定。"
+    },
+    {
+      "claim_id": "Q3-11",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "现场故障、外部能力、断浇和全计划"
+      },
+      "source": [
+        "stages/03_implementation/C/Q3_MODEL_SPEC.md",
+        "stages/03_implementation/B/Q2_EVIDENCE_AUDIT.md"
+      ],
+      "code": [
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "现场概率、维修与公告分布、外部资源实测、断浇及整厂计划完成缺直接记录。归档供钢间隔及座包仅为风险代理。",
+      "evidence_status": "NOT VERIFIED",
+      "applicability": "仅在冻结 EF 条件下计数",
+      "paper_text": "作为证据边界，现场率留空。"
+    },
+    {
+      "claim_id": "Q3-12",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "F0/F4 零扰动"
+      },
+      "source": [
+        "stages/03_implementation/C/q3_experiment_summary.json#/f0_exact_q2_fcfs"
+      ],
+      "code": [
+        "code/dispatch/q3_experiments.py"
+      ],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "零扰动 F0/F4 的故障恢复指标不适用。",
+      "evidence_status": "NOT APPLICABLE",
+      "applicability": "无物理故障起点的对照",
+      "paper_text": "不对 F0 计算恢复时间。"
+    },
+    {
+      "claim_id": "Q3-13",
+      "configuration": {
+        "path": "stages/03_implementation/C/q3_experiment_config.json",
+        "condition": "授权窗口版本与历史缺件"
+      },
+      "source": ["stages/03_implementation/C/Q2_FINAL_CLOSURE_REPORT.md"],
+      "code": ["code/dispatch/q3_experiments.py"],
+      "code_sha": "42fe61df60c1923b435060a86888902acabadf99",
+      "result": "PR #15 私有指标与 Q1 final1 的逐字节同源验收未完成。Q3 使用已验签的冻结 Q2 案例。",
+      "evidence_status": "NOT VERIFIED",
+      "applicability": "历史原件的同源。Q3 当前输入另经哈希核对",
+      "paper_text": "说明历史来源核验的边界。"
+    }
+  ],
+  "pr22_revision": {
+    "baseline_pr_head": "d339b3cb8cc52525085fccc80cc0b772ce6e4065",
+    "main_at_start": "999577a6007f4a388c726a8624f99a3849929246",
+    "registration_sha": "4a780e72f11778fda973401f08b71782e498883d",
+    "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+    "config_lf_sha256": "637aed58adca605c91fe52302b373c8f5333d79edac5bfffcc93077bc54e05ca",
+    "summary_sha256": "5b9f420e8c5ca98e547a7b744f0d3c28e834a1ee391a04201c2a1b1be4d99872",
+    "claims": [
+      {
+        "claim_id": "Q3-R01",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R1 在途接收位关闭"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups/R1_incoming_seat"
+        ],
+        "code": [
+          "code/dispatch/q3_revision.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "1,007.25 s 到达，保留原车持有及接收预约。1130 s 确认后才卸放。",
+        "evidence_status": "VERIFIED",
+        "applicability": "A2 S2 合成条件的既有在途承诺"
+      },
+      {
+        "claim_id": "Q3-R02",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R2 已占用与组合故障"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups/R2_occupied_seat_combination"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_audit.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "根门未结束时，接收门与开工门同时生效。原座包位过 1100 s 物理恢复及 1110 s 确认仍被原包占用，1250 s 按供钢事件释放。",
+        "evidence_status": "VERIFIED",
+        "applicability": "A2 S2 合成条件，同炉同浇次约束持续"
+      },
+      {
+        "claim_id": "Q3-R03",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R3 空载与 R4 带载行车停机"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups"
+        ],
+        "code": [
+          "code/dispatch/q3_revision.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "单车在 A/B/C 事件循环内切断失效后缀、连续制动、占轨及等待确认，恢复后续原任务并在合法停车后重新接单。",
+        "evidence_status": "CONDITIONAL",
+        "applicability": "单已准入行车，已有邻车承诺须保留且连续验证"
+      },
+      {
+        "claim_id": "Q3-R04",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "合成外部交接"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/synthetic_interface"
+        ],
+        "code": [
+          "code/dispatch/q3_handoff.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "80 s 实际就绪，100 s 可见，105 s 接收转移，120 s 后继可见。接收前保留原持有和占用。",
+        "evidence_status": "VERIFIED",
+        "applicability": "接口级合成验证"
+      },
+      {
+        "claim_id": "Q3-R05",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "生产外部边界"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/external_production"
+        ],
+        "code": [
+          "code/dispatch/q3_handoff.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "渡车接收/释放、热修和返程仍为 blocked_by_input。",
+        "evidence_status": "NOT VERIFIED",
+        "applicability": "缺授权接点、实际与可见事件、容量及持有依据"
+      },
+      {
+        "claim_id": "Q3-R06",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "复现与固定分母"
+        },
+        "source": [
+          "stages/03_implementation/C/Q3_REVISION_REPORT.md"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_experiments.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "保留并复验原 36 对、108 条结果。追加 8 对、24 次 A/B/C，双跑字节一致且五车硬违规为 0。",
+        "evidence_status": "VERIFIED",
+        "applicability": "选择的两条签名 S2 合成随机带"
+      },
+      {
+        "claim_id": "Q3-R07",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "恢复及风险时钟"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_audit.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "B/C 完整恢复均各观察到 8 次，A 均右截尾。风险时钟取首个撤回承诺或首个到期失约。",
+        "evidence_status": "CONDITIONAL",
+        "applicability": "充分恢复谓词，离散情景，不能从风险时钟推断物理不可行"
+      }
+    ]
+  }
+}

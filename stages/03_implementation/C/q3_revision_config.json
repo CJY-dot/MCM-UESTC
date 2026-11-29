@@ -1,0 +1,31 @@
+{
+  "schema": "mcm-uestc.q3-pr22-revision/1",
+  "label": "INJECTED SCENARIO",
+  "starts_from_pr_head": "d339b3cb8cc52525085fccc80cc0b772ce6e4065",
+  "target_main_at_start": "999577a6007f4a388c726a8624f99a3849929246",
+  "source": "A2 S2 controlled case and registered formal tapes",
+  "replicate_ids": [40, 41],
+  "external_boundary_sha256": "217bd0cc62431c42dab4903948f3e82ff436d5e679ac70aa8a1a530cba8ed8aa",
+  "groups": {
+    "R1_incoming_seat": [
+      {"fault_id": "seat", "kind": "seat_gate", "target": "seat/CC3", "start_s": 950, "end_s": 1100, "notice_s": 1020, "clear_s": 1130}
+    ],
+    "R2_occupied_seat_combination": [
+      {"fault_id": "root", "kind": "root_delay", "target": "B:refine", "start_s": 650, "end_s": 1080, "notice_s": 680, "clear_s": 1080},
+      {"fault_id": "seat", "kind": "seat_gate", "target": "seat/CC3", "start_s": 1040, "end_s": 1100, "notice_s": 1050, "clear_s": 1110},
+      {"fault_id": "caster", "kind": "service_gate", "target": "CC3", "start_s": 1040, "end_s": 1250, "notice_s": 1080, "clear_s": 1270}
+    ],
+    "R3_empty_crane": [
+      {"fault_id": "crane", "kind": "crane_outage", "target": "3#450", "start_s": 180, "end_s": 260, "notice_s": 210, "clear_s": 280, "reaction_s": 5}
+    ],
+    "R4_loaded_crane": [
+      {"fault_id": "crane", "kind": "crane_outage", "target": "3#450", "start_s": 300, "end_s": 400, "notice_s": 330, "clear_s": 420, "reaction_s": 5}
+    ]
+  },
+  "design": {
+    "R1": "Close the seat after the nominal A:cast commitment and before its archived arrival at 1007.25 s.",
+    "R2": "Keep the first seat occupied at closure. Close the seat and new caster starts together during an existing root delay. Seat opens earlier than its previous ladle is able to leave.",
+    "R3": "Cut the archived 3#450 empty approach to the first BOF pickup.",
+    "R4": "Cut the archived 3#450 loaded move to LF1. The licensed B conditional profile supplies load-specific braking. The five second reaction and permission clocks are assumptions."
+  }
+}
