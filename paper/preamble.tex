@@ -1,0 +1,127 @@
+% Shared preamble for the Chinese (main.tex) and English (main_en.tex) builds.
+% Compile with XeLaTeX. Run the Workbench sync command first so that results.tex exists.
+% Each entry file sets \paperentrue or \paperenfalse before \input{preamble}.
+
+% ---------------------------------------------------------------- page, fonts, packages
+\usepackage[letterpaper,top=1in,bottom=1in,hmargin=.75in,headheight=16pt,headsep=10pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,subcaption}
+\usepackage{tocloft}
+\usepackage{fancyhdr}
+\usepackage[colorlinks,linkcolor=black,citecolor=black,urlcolor=blue,pageanchor=false]{hyperref}
+
+\IfFontExistsTF{Times New Roman}{%
+  \setmainfont{Times New Roman}%
+}{%
+  \setmainfont{TeX Gyre Termes}%
+}
+\IfFontExistsTF{SimSun}{%
+  \setCJKmainfont[BoldFont=SimHei]{SimSun}%
+  \setCJKsansfont[AutoFakeBold=true]{SimHei}%
+}{%
+  \setCJKmainfont[BoldFont=FandolSong-Bold.otf]{FandolSong-Regular.otf}%
+  \setCJKsansfont[BoldFont=FandolHei-Bold.otf]{FandolHei-Regular.otf}%
+}
+
+% The school commitment form uses Song typeface with synthetic bold, as in the Word file.
+\IfFontExistsTF{SimSun}{%
+  \setCJKfamilyfont{songfake}[AutoFakeBold=2]{SimSun}%
+  \newcommand{\CommitmentCJK}{\CJKfamily{songfake}}%
+}{%
+  \newcommand{\CommitmentCJK}{}%
+}
+
+% ---------------------------------------------------------------- headings and captions
+\ctexset{%
+  section={format=\Large\bfseries\sffamily},%
+  subsection={format=\large\bfseries\sffamily},%
+  subsubsection={format=\normalsize\bfseries\sffamily},%
+}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+
+% Keep the table of contents on one page for the nine-section structure.
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{6pt}
+\setlength{\cftbeforesecskip}{2pt}
+\setlength{\cftbeforesubsecskip}{0pt}
+
+% Language-dependent names are applied after the class has installed its own.
+\AtBeginDocument{%
+  \ifpaperen
+    \renewcommand{\contentsname}{Contents}%
+    \renewcommand{\figurename}{Figure}%
+    \renewcommand{\tablename}{Table}%
+    \renewcommand{\refname}{References}%
+    \renewcommand{\appendixname}{Appendix}%
+  \else
+    \renewcommand{\contentsname}{目录}%
+    \renewcommand{\figurename}{图}%
+    \renewcommand{\tablename}{表}%
+    \renewcommand{\refname}{参考文献}%
+    \renewcommand{\appendixname}{附录}%
+  \fi
+}
+
+% ---------------------------------------------------------------- Workbench results interface
+\graphicspath{{../figures/}}
+\input{results}
+
+% ---------------------------------------------------------------- paper constants
+\newcommand{\ContestYear}{2027}
+\newcommand{\TeamNumber}{\textit{[Team number]}}
+\newcommand{\ProblemChosen}{B}
+
+% ---------------------------------------------------------------- headers
+% Counted pages: "Page X of Y", where Y is the last page before the appendix.
+\fancypagestyle{schoolbody}{%
+  \fancyhf{}%
+  \fancyhead[L]{\small Team \# \TeamNumber}%
+  \fancyhead[R]{\small Page \thepage\ of \pageref*{MainSolutionLastPage}}%
+  \renewcommand{\headrulewidth}{0pt}%
+}
+% Appendix pages use their own numbering (A-1, A-2, ...).
+\fancypagestyle{appendixbody}{%
+  \fancyhf{}%
+  \fancyhead[L]{\small Team \# \TeamNumber}%
+  \fancyhead[R]{\small \thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+}
+
+% ---------------------------------------------------------------- summary sheet form
+% The form follows the school Word template: Arial-style labels at 11.5 pt,
+% Team Control Number value at 24.5 pt, Problem Chosen at 16 pt, title line 11.5 pt bold,
+% and the "Summary." heading at 17 pt bold. The two office-use areas stay blank.
+\newcommand{\SummarySheetHeader}{%
+  {\sffamily
+  \noindent\hspace*{18pt}%
+  \begin{minipage}[t]{.28\textwidth}
+  \fontsize{11.5pt}{14pt}\selectfont
+  For office use only\par
+  T1\,\underline{\hspace{1.35in}}\par
+  T2\,\underline{\hspace{1.35in}}\par
+  T3\,\underline{\hspace{1.35in}}\par
+  T4\,\underline{\hspace{1.35in}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.40\textwidth}
+  \centering
+  \fontsize{11.5pt}{14pt}\selectfont
+  Team Control Number\par
+  {\fontsize{24.5pt}{28pt}\selectfont \TeamNumber\par}
+  \smallskip
+  Problem Chosen\par
+  {\fontsize{16pt}{19pt}\selectfont \ProblemChosen\par}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.28\textwidth}
+  \fontsize{11.5pt}{14pt}\selectfont
+  For office use only\par
+  F1\,\underline{\hspace{1.35in}}\par
+  F2\,\underline{\hspace{1.35in}}\par
+  F3\,\underline{\hspace{1.35in}}\par
+  F4\,\underline{\hspace{1.35in}}
+  \end{minipage}
+  \par\smallskip\hrule
+  \begin{center}
+  {\fontsize{11.5pt}{14pt}\selectfont\bfseries \ContestYear\ Mathematical Contest in Modeling (MCM) Summary Sheet\par}
+  \medskip
+  {\fontsize{17pt}{20pt}\selectfont\bfseries Summary.\par}
+  \end{center}}%
+}
