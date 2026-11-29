@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 
+from q2_metric_supplement import COUNTS, WINDOWS, verified_archive
 from q2_motion import validate_motion
 from q2_scheduler import Dispatch
 from q2_random import forecast_map
@@ -17,9 +18,7 @@ from run_q2 import verify_resources
 ARCHIVE = ROOT / "local/stage03_a_q2/delivery_parking_fix"
 PRIVATE = ROOT / "local/stage03_a_q2_a2"
 REPLICATES = (0, 1, 2, 3, 4, 5, 6, 7, 31, 83, 107, 199)
-CONDITIONS = ("main", "strict", "scale_low", "scale_high", "layout_crowded", "motion_slow",
-              "motion_fast", "clearance_low", "clearance_high", "quantile_p75", "quantile_p95",
-              "lf1_empirical")
+CONDITIONS = tuple(COUNTS)
 
 
 def read(path):
@@ -70,8 +69,11 @@ class EnvelopeProbe(Dispatch):
 
 
 def scan(source):
-    attempts, witnesses, compared = Counter(), [], 0
-    for window in ("Q1W01", "Q1W07"):
+    verified_archive(ARCHIVE)
+    expected = {(window, name, rep) for window in WINDOWS for name in CONDITIONS for rep in REPLICATES}
+    seen = set()
+    attempts, witnesses = Counter(), []
+    for window in WINDOWS:
         case = read(ARCHIVE / f"{window}_case.json")
         for name in CONDITIONS:
             folder = ARCHIVE / window / name
@@ -83,18 +85,25 @@ def scan(source):
             with gzip.open(folder / "replicates.jsonl.gz", "rt", encoding="utf-8") as f:
                 for line in f:
                     item = json.loads(line)
-                    replicate = item["replicate_id"]
+                    replicate = item.get("replicate_id") if isinstance(item, dict) else None
+                    if type(replicate) is not int or not 0 <= replicate < COUNTS[name]:
+                        raise ValueError(f"Invalid G0 replicate ID in {window}/{name}: {replicate!r}.")
                     if replicate not in REPLICATES:
                         continue
+                    key = (window, name, replicate)
+                    if key not in expected or key in seen:
+                        raise ValueError(f"Unexpected or duplicate parking probe key: {key}.")
+                    seen.add(key)
                     probe = EnvelopeProbe(case, profile, fc, item["durations_s"], "fcfs", knobs["strict"])
                     if probe.run() != item["strategies"]["fcfs"]:
                         raise ValueError("Read-only G0 probe changed the archived execution.")
-                    compared += 1
                     attempts.update(probe.attempts)
                     if probe.possible_additions:
                         witnesses.append({"window": window, "condition": name, "replicate_id": replicate,
                                           "additions": probe.possible_additions})
-    return {"compared": compared, "replicate_selection_in_each_condition": REPLICATES,
+    if seen != expected:
+        raise ValueError(f"Missing parking probe keys: {sorted(expected - seen)}.")
+    return {"compared": len(seen), "replicate_selection_in_each_condition": REPLICATES,
             "attempts": dict(attempts), "new_witnesses": witnesses}
 
 
