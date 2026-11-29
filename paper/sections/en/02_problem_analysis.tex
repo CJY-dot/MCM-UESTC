@@ -1,10 +1,19 @@
 \section{Problem Analysis}
 
 \subsection{Production Process and Scheduling Requirements}
-[Body placeholder: converter-refining-casting-empty-ladle flow and its scheduling requirements.]
+After leaving a converter, each heat follows its specified route through LF and RH refining stations before reaching a continuous caster. Process completion does not imply immediate pickup: the ladle must enter an authorized pickup position, and the receiving position must be free. After casting, the empty ladle is lifted away, deslagged, transferred to a ferry car, repaired and returned. A missing release at any of these steps can carry its occupancy into the next heat.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{stage04_system_en.pdf}
+\caption{Ladle circulation, the EF scheduling boundary, and the shared structure of Q1--Q3. Refining routes follow the heat schedule; ferry cars and hot repair enter through documented handoff events.}
+\label{fig:system}
+\end{figure}
+
+Figure~\ref{fig:system} separates dispatch within EF from handoffs outside it. The former determines vehicle assignments, empty travel and motion; the latter supply receiving, delivery and release events. When a handoff lacks evidence, its task remains in the ledger without acquiring current authorization merely because a similar historical movement exists. The model can therefore schedule the EF portion while making the missing conditions for the full production chain explicit.
 
 \subsection{Key Challenges in the Three Scenarios}
-[Body placeholder: core difficulties of deterministic scheduling, stochastic processing times with crane dynamics, and fault-aware rescheduling.]
+Q1 combines station capacity with competition for track positions. Two idle cranes cannot necessarily work simultaneously: cranes cannot pass each other on the track, and the destination may still be occupied. In Q2, random durations change the order in which downstream tasks become ready, while acceleration and local speed limits change positions over time, requiring each set of parallel movements to be checked again. Q3 cannot treat a failure as the deletion of a reservation. A crane may already be loaded, and a receiving position may remain occupied, so subsequent assignments must inherit those states.
 
 \subsection{Modeling Strategy}
-[Body placeholder: unified modeling strategy built on event dependencies, crane assignment and track-safety constraints.]
+Discrete-event simulation advances the clock at state changes and naturally represents tasks, resources and announcements \cite{banks1986}. At each event, we construct complete pickup-to-delivery candidates, screen them against trajectory and resource constraints, and select among them using FCFS, the tightest delivery margin or quantile buffering. All three scenarios share their inputs and checks. They respectively ask which tasks can be completed under the fixed plan, when priorities matter under random disturbances, and which actions can be retained or must be rescheduled after a failure.

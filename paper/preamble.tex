@@ -6,6 +6,9 @@
 \usepackage[letterpaper,top=1in,bottom=1in,hmargin=.75in,headheight=16pt,headsep=10pt]{geometry}
 \usepackage{amsmath,amssymb,booktabs,graphicx,subcaption}
 \usepackage{tocloft}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
 \usepackage{fancyhdr}
 \usepackage[colorlinks,linkcolor=black,citecolor=black,urlcolor=blue,pageanchor=false]{hyperref}
 
@@ -44,6 +47,17 @@
 }
 \captionsetup{font=small,labelfont=bf,skip=6pt}
 
+% Readable excerpts from the actual project implementation in the uncounted appendix.
+\lstset{
+  language=Python, basicstyle=\ttfamily\small,
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  breaklines=true, breakatwhitespace=false, postbreak=\mbox{$\hookrightarrow$\ },
+  frame=single, rulecolor=\color{black}, framesep=3pt,
+  commentstyle=\color{black}\itshape, keywordstyle=\color{black}\bfseries,
+  stringstyle=\color{black}, numbers=left, numberstyle=\tiny,
+  xleftmargin=1.5em, aboveskip=8pt, belowskip=8pt,
+}
+
 % Keep the table of contents on one page for the nine-section structure.
 \setlength{\cftbeforetoctitleskip}{0pt}
 \setlength{\cftaftertoctitleskip}{6pt}
@@ -73,7 +87,7 @@
 
 % ---------------------------------------------------------------- paper constants
 \newcommand{\ContestYear}{2027}
-\newcommand{\TeamNumber}{\textit{[Team number]}}
+\newcommand{\TeamNumber}{S134}
 \newcommand{\ProblemChosen}{B}
 
 % ---------------------------------------------------------------- headers

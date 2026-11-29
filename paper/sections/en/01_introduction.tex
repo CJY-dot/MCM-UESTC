@@ -1,10 +1,12 @@
 \section{Introduction}
 
 \subsection{Problem Background}
-[Body placeholder: origin and background of the steel-ladle turnaround and scheduling problem; to be written by member A at drafting time.]
+A continuous caster receives molten steel in campaign order. An early loaded ladle occupies a receiving position, while a late one can disrupt the supply sequence. An empty ladle that is not removed in time can likewise block the position needed by the next heat. Research on steelmaking--continuous casting scheduling already combines equipment conflicts, on-time delivery and production continuity \cite{tang2000}. When shared-track cranes provide the transport, the station timetable must also match the physical crane positions. Meeting on the same track may require yielding, so an apparently idle interval need not be usable \cite{tanizaki2006,pang2019}.
 
 \subsection{Problem Restatement}
-[Body placeholder: restate the tasks, inputs, constraints and requirements of the three scenarios.]
+The problem supplies a heat schedule, equipment records, a plant layout and five shared-track cranes. We must decide which crane carries each ladle, when it picks up and drops the ladle, and what empty travel or yielding is necessary. The schedule should cover the given production plan without violating process or crane constraints, then reduce ladle waiting and, where no waiting is needed, crane travel time.
+
+The three scenarios change this scheduling problem in sequence. Q1 specifies exact processing times, constant crane speeds and zero switching time, and asks for a deterministic schedule. Q2 introduces random processing durations, acceleration and deceleration, gear speeds and local speed restrictions. Q3 asks how to resume scheduling after a process, receiving position or crane is interrupted, while preserving the production sequence as far as possible.
 
 \subsection{Overall Solution Framework}
-[Body placeholder: event chain, the unified event-driven scheduling model, and the solution and validation framework for the three scenarios.]
+We first generate transport tasks from the heat schedule. An event network then links process completion, pickup, drop-off and station release. Every candidate is checked for eligibility, ownership, capacity and continuous trajectory feasibility before it is ranked. Q2 changes the duration generator and motion equations within the same network; Q3 freezes completed actions and revises only affected reservations. An independent replay reconstructs states and metrics, reporting completion, punctuality, waiting and travel time so that each unfinished or late task can be traced to a concrete cause.

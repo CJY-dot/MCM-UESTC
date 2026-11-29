@@ -1,10 +1,77 @@
 \section{Scenario III: Fault-Aware Dynamic Rescheduling}
 
 \subsection{Fault Modeling and State Updates}
-[Body placeholder: state representation and update rules for fault occurrence, announcement and recovery.]
+Consider a crane already carrying a loaded ladle when its receiving position fails. Deleting the original reservation neither frees that position nor transfers the ladle to another crane. Rescheduling must continue from the crane's position and velocity, the ladle owner and station occupancy at failure. Manufacturing rescheduling commonly balances recovery against plan changes \cite{vieira2003}; steelmaking research has also repaired process schedules after converter failures \cite{yu2011}. Here we focus on how receiving and shared-track crane states continue to evolve.
+
+Let $t_f,t_o,t_r,t_c$ denote physical failure, notification, physical recovery and recovery confirmation. Failure restricts physical actions from $t_f$, but a policy can use the information only from $t_o$. Physical recovery removes the equipment fault; restricted actions still require confirmation and another check of station and crane states.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.92\textwidth]{stage04_q3_logic_en.pdf}
+  \caption{The four failure-related times and the rescheduling process. Physical and policy-visible states are updated separately; repairs affect only actions not yet executed.}
+  \label{fig:stage04-q3-logic}
+\end{figure}
+
+Figure~\ref{fig:stage04-q3-logic} separates production from dispatch information. If a failure has occurred but not been announced, the physical gate can block a new unloading while the scheduler still cannot use the recovery time in advance. An operation already started is nonpreemptive by assumption, and caster receiving and supply-start gates are checked separately. During a receiving failure, an in-transit ladle may reach a stopping position allowed by its original candidate and remain with the same crane. If another ladle already occupies the receiving position, release must still wait for supply or a legal handoff.
+
+The crane has position $x_f$ and velocity $v_f$ at $t_f$. With reaction time $\delta$ and braking magnitude $b>0$, it travels at $v_f$ for $\delta$ before braking to rest. The stopping time and position are
+\begin{equation}
+ t_s=t_f+\delta+\frac{|v_f|}{b},\qquad
+ x_s=x_f+v_f\delta+\frac{v_f|v_f|}{2b}.
+\end{equation}
+For a stationary failure, $\delta=0$. During an unloaded stoppage, the ladle remains at its source. During a loaded stoppage, no legal handoff has occurred, so the original crane retains the ladle and occupies the track. After confirmation, onward movement, unloading and parking are checked from the actual stopping position, with the trajectories of the other four cranes checked for clearance.
 
 \subsection{Rolling-Horizon Rescheduling Algorithm}
-[Body placeholder: local repair and rolling-horizon recomputation that preserve committed order.]
+The reference plan is generated from training-forecast means. Before notification, all policies use FCFS. Afterwards, affected tasks are traced through operation predecessors, heat order and reservations, while executed trajectories, unreleased capacities and still-valid reservations are retained. The three continuation rules are:
+
+\begin{enumerate}
+  \item \textbf{A: fixed reference plan.} Accept only actions that match the original crane, lifting and delivery assignments and remain feasible.
+  \item \textbf{B: fixed local repair.} Retain valid reservations outside the impact set; within it, use FCFS to choose the earliest feasible delivery.
+  \item \textbf{C: event-triggered rolling rescheduling.} Start from local candidates and project forward. Include other visible candidates only when no local candidate is feasible or a key target may be missed. Compare unserved tasks, lateness counts and total lateness, then completion, reservation changes, waiting and travel time. Commit only the current action and recompute at the next event.
+\end{enumerate}
+
+Recovery requires every failure to have confirmed recovery, every affected authorized task to have a valid transport commitment, and the associated supply to have started. Recovery time begins at the earliest physical failure. If the criterion is not reached by the horizon, only a lower bound on its duration is retained, not an actual recovery time.
+
+An optimistic time bound can test whether a seating target could still be met. For a loaded move of length $L$, relax empty travel, neighboring cranes, queues and local speed limits. Let $v_{\max}$ be the highest gear speed, $\alpha,\beta$ the acceleration and braking magnitudes, and $\eta=1/\alpha+1/\beta$. The rest-to-rest lower bound is
+\begin{equation}
+ T_{\min}(L)=
+ \begin{cases}
+ \sqrt{2L\eta},& L\le v_{\max}^2\eta/2,\\
+ L/v_{\max}+v_{\max}\eta/2,& L>v_{\max}^2\eta/2.
+ \end{cases}
+\end{equation}
+Necessary operations, handling and preparation are accumulated along predecessors, together with the earliest start condition. If a schedule meets the due target and serves the affected authorized requirements, it is strictly plan-feasible. If the bound exceeds a soft target and a safe late-delivery closed-loop witness exists, necessary delay is certified. Physical infeasibility requires a valid hard deadline or a fixed track obstruction blocking every legal path. All other cases remain unresolved by the current search.
 
 \subsection{Results and Recovery Analysis}
-[Body placeholder: recovery time, delay and infeasibility boundaries under fault scenarios.]
+The base experiments F0--F4 and F3B contain \res{stage04.q3_pairs} pairs and \res{stage04.q3_runs} policy runs. The historically derived W01 and W07 and synthetic competition S2 use designed fault calendars, with identical initial states, random durations, faults and announcements within each group. F0 injects no failure and checks that Q3 reproduces the Q2 FCFS schedule.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Base fault-injection experiments. A/B/C report mean counts per simulation in each group; the F4 numbers are upstream gate delays in seconds.}
+  \label{tab:stage04-q3}
+  \input{tables/stage04-q3_cases-en}
+\end{table}
+
+In Table~\ref{tab:stage04-q3}, upstream delay in F1 and restricted LF1 starting in F2 leave B and C with the same completion and punctuality, and overall recovery is right-censored for all three policies. The LF1 gate in F3 does not intercept the operation start. After F3B changes that gate's time interval, both gates constrain actual actions: the rolling policy seats both ladles on time and reaches recovery in all three replicates, with mean time \res{stage04.q3_f3b_c_recovery_s}~s, whereas A and B yield only a 2,580~s lower bound. Evaluating rescheduling benefits therefore requires checking that the injected failure actually obstructed the planned action.
+
+The additional R1--R4 experiments contain \res{stage04.q3_revision_pairs} pairs and \res{stage04.q3_revision_runs} policy runs. In R1, the loaded crane arrives at approximately 1,007.25~s and unloads only after confirmation at 1,130~s. In R2, recovery is confirmed at 1,110~s but the original seating position is not released until 1,250~s: equipment recovery and receiving availability are not equivalent. In R3, the unloaded crane stops at \res{stage04.q3_r3_stop_x_m}~m and the ladle remains at its source. In R4, the loaded crane stops at \res{stage04.q3_r4_stop_x_m}~m and must continue from that actual position until an actual unloading occurs. The minimum continuous clearance in all four groups is 16~m.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Policy results for the synthetic R1--R4 failures. Each run has five identified EF tasks and two seating targets; the last column counts replicates with observed recovery.}
+  \label{tab:stage04-q3-revision}
+  \input{tables/stage04-q3_revision-en}
+\end{table}
+
+In Table~\ref{tab:stage04-q3-revision}, both B and C complete four of the five linked operations. C seats one additional ladle on time in R1, R3 and R4, and matches B in R2. When the receiving position is already occupied, rearranging reservations cannot remove the need to wait for its existing occupancy to be released. Earlier equipment recovery becomes earlier delivery only after the actual station constraint is removed.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.97\textwidth]{stage04_q3_revision_en.pdf}
+  \caption{Seating punctuality and recovery time for R1--R4. Each scenario contains two pairs. Colored markers are group means; grey arrows indicate that the fixed reference plan has not recovered by the horizon and start at its censored lower bound.}
+  \label{fig:stage04-q3-revision}
+\end{figure}
+
+Figure~\ref{fig:stage04-q3-revision} separates recovery speed from punctuality. Recovery is observed in every replicate for B and C and is right-censored for A. In R1, R3 and R4, C's mean recovery is about \res{stage04.q3_r_rolling_recovery_gain_s}~s shorter than B's. Both have mean recovery \res{stage04.q3_r_equal_recovery_s}~s in R2, consistent with the synchronization imposed by receiving occupancy. With only two pairs per scenario, these results describe repair mechanisms and their costs, not field reliability.

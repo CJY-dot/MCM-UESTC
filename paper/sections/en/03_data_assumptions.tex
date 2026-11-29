@@ -1,10 +1,59 @@
 \section{Data Processing and Model Assumptions}
 
 \subsection{Data Reconstruction and Preprocessing}
-[Body placeholder: workbook checks, event and task normalization, identity disambiguation and admission grading.]
+The production plan supplies each heat's converter, refining route, caster, campaign order and target times. The main log and equipment workbooks record tapping, refining, lifting, seating, casting start and end, and empty-ladle return. Preprocessing converts timestamps to seconds from the window origin and reconciles heat IDs, tapping marks, equipment and event order. Ladle identities follow the approved row-level corrections while their original sources are retained.
+
+The diagram and valid records support LF1, LF3, RH1, RH2 and casters 1--3. LF2 is shown but has no valid records and is excluded from the current instances. Converters, ferry cars, hot repair and the return leg enter the event network only where the handoff point, ownership and receiving permission are documented. A historical lifting timestamp bounds readiness for that execution; it is not an independent observation of physical availability.
+
+\begin{table}[H]
+\centering
+\caption{Data sources, model use and evidence coverage}
+\label{tab:evidence-coverage}
+\small
+\begin{tabular}{@{}p{.22\linewidth}p{.35\linewidth}p{.34\linewidth}@{}}
+\toprule
+Source & Main use & Scope of use\\
+\midrule
+Statement, plan and equipment diagram & Process sequence, queues, targets, EF boundary and crane order & The schematic has no measured scale; targets and hard process limits remain distinct\\
+Main log and equipment events & Identity checks, process endpoints, historical handoffs and positive-duration samples & No independent records of availability, source entry or announcement times\\
+Approved conditional configuration & Coordinates, gear speeds, clearance, parking and resource capacities & Used for conditional simulation; external receiving and return follow documented inputs\\
+Fault-injection calendar & Occurrence, notification, recovery and confirmation times & Designed scenarios, not estimates of field failure frequencies\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:evidence-coverage} separates the plan, historical observations and simulation configuration. This preserves provenance without treating unrecorded physical conditions as known.
 
 \subsection{Model Assumptions}
-[Body placeholder: assumptions with their data evidence or conditional statements.]
+\begin{enumerate}
+\item \textbf{Routes and sequence.} Equipment and routes follow the heat schedule, and the confirmed casting order within each campaign is retained. Arrival, seating, supply preparation and supply start/end are distinct. External operations without documented release are not assigned invented events. Each transport therefore has explicit predecessors and receiving conditions.
+\item \textbf{Cranes and track.} The five cranes retain the conditional order $2\#150,4\#450,3\#450,5\#450,1\#150$ on one longitudinal track. Three 450~t cranes are dispatch candidates subject to eligibility, while the two 150~t cranes remain stationary at their stated initial positions. The diagram determines relative order only. Because actual distances affect motion, Q2 and Q3 sensitivity tests vary track scale and clearance.
+\item \textbf{Operations and disturbances.} Q1 uses the stated deterministic durations, constant speeds and zero switching time. Q2 and Q3 inherit the frozen duration sampling, gear, acceleration and receiving inputs. Faults follow a designed calendar to test state inheritance and recovery; a small number of injections does not represent their actual frequency.
+\end{enumerate}
+
+Tasks are also classified as A, B or C. Class A has documented permissions, capacities and readiness inputs; class B can be instantiated from justified ranges or stated assumptions; class C lacks a required input and retains its blocking reason. Admission and actual completion are reported separately, so missing input is not mistaken for algorithmic failure.
 
 \subsection{Notation}
-[Body placeholder: main symbols, meanings and units; a booktabs three-line table is recommended.]
+\begin{table}[H]
+\centering
+\caption{Main symbols and units}
+\label{tab:notation}
+\small
+\begin{tabular}{@{}lp{.58\linewidth}l@{}}
+\toprule
+Symbol & Meaning & Unit \\
+\midrule
+$i,b,h,k,u,q$ & Heat, ladle, transport task, crane, operation and resource indices & -- \\
+$P_h,\mathcal K_h$ & Required predecessor events and eligible crane set for task $h$ & --\\
+$r_h,d_h,S_i$ & Physical release, delivery target and seating completion & s\\
+$s_h,u_h,e_h,z_h,a_h$ & Lifting, pickup completion, arrival, unloading start and handoff completion & s\\
+$B_u,F_u,p_u$ & Operation start, completion and effective duration & s\\
+$y_{hk},\eta_h$ & Assignment and task-selection indicators & 0/1\\
+$m_h^+,Q_k,c_q$ & Gross-weight bound, crane capacity and resource capacity & t, t, units\\
+$x_k,v_k,\alpha_k,D_{kk'}$ & Position, velocity, acceleration and adjacent clearance & Scenario-specific\\
+$H,t_f,t_o,t_r,t_c$ & Horizon, failure, notification, physical recovery and confirmed recovery & s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:notation} separates physical release, actual lifting and delivery, avoiding a single combined waiting measure. Times are in seconds throughout; Q1 uses normalized track units, and Q2 and Q3 use conditional metric coordinates.

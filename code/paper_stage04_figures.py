@@ -12,15 +12,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.font_manager import fontManager
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyBboxPatch, Patch
+from matplotlib.patches import FancyBboxPatch, Patch, Rectangle
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "figures"
 STAGE = ROOT / "stages/03_implementation"
 A, C = (STAGE / role for role in ("A", "C"))
-SLATE, TEAL, BLUE, RUST = "#283B48", "#087E86", "#365B9F", "#AA5732"
-GOLD, GREY, PALE, LINE = "#DAA83E", "#6A7781", "#EDF3F4", "#DFE6EA"
+SLATE, TEAL, BLUE, RUST = "#202124", "#166B72", "#355C7D", "#9A5A3C"
+GOLD, GREY, PALE, LINE = "#B38B3C", "#4D555B", "#EEF2F5", "#D7DDE2"
 CRANES = ("2#150", "4#450", "3#450", "5#450", "1#150")
 NATURE = Path.home() / ".agents/skills/nature-figure/scripts"
 QA = ROOT / "local/stage04_a_figure_qa"
@@ -36,10 +36,12 @@ def configure():
     if chinese is None:
         raise RuntimeError("Chinese labels require Microsoft YaHei, Noto Sans CJK SC or SimHei.")
     matplotlib.rcParams.update({
-        "font.family": "sans-serif", "font.sans-serif": [chinese, "DejaVu Sans"], "font.size": 9.2,
-        "axes.labelcolor": SLATE, "text.color": SLATE, "xtick.color": SLATE, "ytick.color": SLATE,
+        "font.family": "sans-serif", "font.sans-serif": [chinese, "DejaVu Sans"], "font.size": 9.5,
+        "axes.labelcolor": "#202124", "text.color": "#202124", "xtick.color": "#202124", "ytick.color": "#202124",
+        "axes.labelsize": 9.5, "axes.titlesize": 10, "xtick.labelsize": 9, "ytick.labelsize": 9,
+        "legend.fontsize": 9, "mathtext.fontset": "stixsans",
         "axes.unicode_minus": False, "axes.spines.top": False, "axes.spines.right": False,
-        "axes.linewidth": .7, "axes.edgecolor": "#798A96", "axes.axisbelow": True,
+        "axes.linewidth": .9, "axes.edgecolor": "#30343B", "axes.axisbelow": True,
         "pdf.fonttype": 42, "svg.fonttype": "none", "legend.frameon": False, "savefig.facecolor": "white",
     })
 
@@ -69,8 +71,14 @@ def export(fig, pdf, png, axes=()):
     plt.close(fig)
 
 
-def box(ax, x, y, w, h, label, *, color=TEAL, fill=PALE, ls="-", fs=10):
-    ax.add_patch(FancyBboxPatch((x,y), w,h, boxstyle="round,pad=0.008,rounding_size=0.023",
+def flow_frame(ax):
+    """Keep process diagrams in a bordered frame rather than on bare canvas."""
+    ax.add_patch(Rectangle((0, 0), 1, 1, transform=ax.transAxes,
+                           facecolor="white", edgecolor="#30343B", linewidth=.9))
+
+
+def box(ax, x, y, w, h, label, *, color=TEAL, fill=PALE, ls="-", fs=9.5):
+    ax.add_patch(FancyBboxPatch((x,y), w,h, boxstyle="square,pad=0.006",
                                 facecolor=fill, edgecolor=color, linewidth=1, linestyle=ls))
     ax.text(x+w/2, y+h/2, label, ha="center", va="center", fontsize=fs)
 
@@ -81,29 +89,34 @@ def arrow(ax, a, b, color=GREY, dashed=False):
         "linestyle":"--" if dashed else "-"})
 
 
-def system():
+def system(lang="zh"):
+    en = lang == "en"
     fig, ax = plt.subplots(figsize=(7.5,3.15))
     fig.subplots_adjust(left=.035,right=.965,top=.96,bottom=.055)
-    ax.set(xlim=(0,1), ylim=(0,1)); ax.axis("off")
-    box(ax,.035,.77,.18,.12,"转炉")
-    box(ax,.30,.77,.41,.12,"按计划经过 LF、RH 等精炼工序")
-    box(ax,.785,.77,.18,.12,"连铸")
+    ax.set(xlim=(0,1), ylim=(0,1)); ax.axis("off"); flow_frame(ax)
+    box(ax,.035,.77,.18,.12,"Converter" if en else "转炉", fill="#EAF1F5")
+    box(ax,.30,.77,.41,.12,"Planned LF/RH refining route" if en else "按计划经过 LF、RH 等精炼工序", fill="#EAF1F5")
+    box(ax,.785,.77,.18,.12,"Caster" if en else "连铸", fill="#EAF1F5")
     for left,right in ((.215,.30),(.71,.785)):
         arrow(ax,(left,.83),(right,.83),TEAL)
-    ax.text(.035,.947,"重包运输",fontsize=10,weight="bold")
-    box(ax,.035,.49,.70,.13,"EF 共轨五车 · 重包、空包、空车调位\n任务前序、唯一持有、资源容量与安全净距",color=BLUE)
-    box(ax,.785,.48,.18,.15,"渡车、热修\n外部交接",color=GREY,fill="#F7F8F9",ls="--",fs=9.3)
+    ax.text(.035,.947,"Loaded-ladle transport" if en else "重包运输",fontsize=9.5,weight="bold")
+    box(ax,.035,.49,.70,.13,
+        "EF shared-track cranes: loaded, empty and repositioning\nPrecedence, ownership, capacity and clearance"
+        if en else "EF 共轨五车：重包、空包、空车调位\n任务前序、唯一持有、资源容量与安全净距",
+        color=BLUE,fill="#E6EEF4")
+    box(ax,.785,.48,.18,.15,"Ferry cars / hot repair\nExternal handoffs" if en else "渡车、热修\n外部交接",color=GREY,fill="#F5F5F5",ls="--",fs=9.5)
     arrow(ax,(.875,.77),(.875,.635),dashed=True)
     arrow(ax,(.735,.555),(.785,.555),dashed=True)
-    for x,label,color in (
-        (.035,"Q1 确定历时\n匀速预约",BLUE),(.36,"Q2 随机历时\n分段动力学",TEAL),
-        (.685,"Q3 故障公告\n局部修复与滚动",RUST),
-    ):
-        box(ax,x,.16,.275,.15,label,color=color,fill="white")
+    labels = (("Q1 Fixed durations\nConstant speeds", "Q2 Random durations\nSegmented dynamics", "Q3 Fault notices\nRepair and rolling")
+              if en else ("Q1 确定历时\n匀速预约", "Q2 随机历时\n分段动力学", "Q3 故障公告\n局部修复与滚动"))
+    for x,label,color in zip((.035,.36,.685),labels,(BLUE,TEAL,RUST)):
+        box(ax,x,.16,.275,.15,label,color=color,fill="#F5F7F9")
     arrow(ax,(.31,.235),(.36,.235))
     arrow(ax,(.635,.235),(.685,.235))
-    ax.text(.035,.375,"三问共用事件、资源状态和独立可行性回放",fontsize=10,weight="bold")
-    export(fig,"stage04_system.pdf","stage04_system.png")
+    ax.text(.035,.375,"Shared events, resource states and independent feasibility replay" if en
+            else "三问共用事件、资源状态和独立可行性回放",fontsize=9.5,weight="bold")
+    suffix = "_en" if en else ""
+    export(fig,f"stage04_system{suffix}.pdf",f"stage04_system{suffix}.png")
 
 
 def q1_input(delivery):
@@ -153,7 +166,7 @@ def q1_gantt(data, delivery):
              (("#C9D7DD","等起吊"),(TEAL,"起吊至落包"),(GOLD,"等待开工"),(BLUE,"绑定工序"))]
     handles.append(Line2D([0],[0],ls="--",linewidth=1,color=GREY,label="对应资源续占"))
     ax.legend(handles=handles,ncol=5,bbox_to_anchor=(0,1.05),loc="lower left",handlelength=1.4,
-              columnspacing=1.1,borderaxespad=0,fontsize=8.1)
+              columnspacing=1.1,borderaxespad=0,fontsize=9)
     export(fig,"stage04_q1_gantt.pdf","stage04_q1_gantt.png")
 
 
@@ -182,7 +195,7 @@ def q1_tracks(data):
         seq=paths[cid]
         ax.plot([seq[0]["t0_s"]*100/horizon]+[s["t1_s"]*100/horizon for s in seq],
                 [seq[0]["x0"]]+[s["x1"] for s in seq],color=color,label=cid,
-                linewidth=1.6 if style=="-" else 1.25,ls=style)
+                linewidth=1.6 if style=="-" else 1.25,ls=style,solid_capstyle="butt")
         for s in seq:
             if s["mode"]=="yield":
                 ax.plot([100*s["t0_s"]/horizon,100*s["t1_s"]/horizon],[s["x0"],s["x1"]],
@@ -196,53 +209,56 @@ def q1_tracks(data):
         raise ValueError("Archived minimum-gap witness does not match positions.")
     ax.plot([t,t],gap_x,color="#1B2837",marker="o",ms=3.5,lw=1.35,zorder=5)
     ax.annotate(f"最小间距 {data['gap']['min_gap']:g}",(t,sum(gap_x)/2),xytext=(t+2,88),
-                fontsize=8.4,arrowprops={"arrowstyle":"-","lw":.8,"color":GREY})
+                fontsize=9,arrowprops={"arrowstyle":"-","lw":.8,"color":GREY})
     ax.set(xlim=(0,100),ylim=(-4,106),xlabel="时窗相对进度（%）",ylabel="轨道位置（归一化单位）")
     ax.legend(ncol=5,bbox_to_anchor=(0,1.02),loc="lower left",columnspacing=1.25)
     ax.grid(axis="y",color=LINE,alpha=.75)
     export(fig,"stage04_q1_tracks.pdf","stage04_q1_tracks.png")
 
 
-def q2_calibration(matrix):
+def q2_calibration(matrix, lang="zh"):
+    en = lang == "en"
     names={
-        ("cast_duration/CC3/L0","lognormal"):"CC3 浇铸比例 · 对数正态",
-        ("lf_duration/LF1/L0","block_pair"):"LF1 处理历时 · 邻炉配对",
-        ("slag_duration/2#倒渣位/L0","empirical"):"2号翻渣 · 经验",
-        ("slag_duration/3#倒渣位/L0","block_pair"):"3号翻渣 · 邻炉配对",
-        ("slag_duration/3#倒渣位/L0","empirical"):"3号翻渣 · 单项经验",
+        ("cast_duration/CC3/L0","lognormal"):"CC3 casting ratio / lognormal" if en else "CC3 浇铸比例 · 对数正态",
+        ("lf_duration/LF1/L0","block_pair"):"LF1 duration / adjacent blocks" if en else "LF1 处理历时 · 邻炉配对",
+        ("slag_duration/2#倒渣位/L0","empirical"):"Deslagging 2 / empirical" if en else "2号翻渣 · 经验",
+        ("slag_duration/3#倒渣位/L0","block_pair"):"Deslagging 3 / adjacent blocks" if en else "3号翻渣 · 邻炉配对",
+        ("slag_duration/3#倒渣位/L0","empirical"):"Deslagging 3 / single empirical" if en else "3号翻渣 · 单项经验",
     }
     rows={(v["stratum"],v["family"]):v for g in matrix["windows"].values() for v in g["active_random_strata"]}
     fig,(left,right)=plt.subplots(1,2,figsize=(7.5,3.12))
     fig.subplots_adjust(left=.30,right=.95,bottom=.16,top=.80,wspace=.24)
     y=np.arange(len(names))
-    for j,(key,label,color) in enumerate((("train","训练",BLUE),("validation","验证",TEAL),
-                                         ("final_holdout","回顾留出",GOLD))):
+    for j,(key,label,color) in enumerate((("train","Training" if en else "训练",BLUE),("validation","Validation" if en else "验证",TEAL),
+                                         ("final_holdout","Holdout" if en else "回顾留出",GOLD))):
         left.barh(y+(j-1)*.22,[rows[x]["sample_counts"][key] for x in names],height=.19,color=color,label=label)
-    left.set(yticks=y,yticklabels=list(names.values()),xlabel="样本数",xlim=(0,160))
+    left.set(yticks=y,yticklabels=list(names.values()),xlabel="Sample count" if en else "样本数",xlim=(0,160))
     left.invert_yaxis(); left.grid(axis="x",color=LINE)
     left.legend(ncol=3,loc="lower left",bbox_to_anchor=(-.02,1.03),handlelength=1,columnspacing=.85,
-                borderaxespad=0,fontsize=8.1)
+                borderaxespad=0,fontsize=9)
     distances=[rows[k]["held_out_metrics"]["cdf_distance"] for k in names]
     right.hlines(y,0,distances,color=LINE,linewidth=1.15)
     right.scatter(distances,y,color=RUST,s=23,zorder=3)
     for yy,val in zip(y,distances):
-        right.text(val+.008,yy,f"{val:.3f}",va="center",fontsize=8.3)
-    right.set(yticks=y,yticklabels=[],xlabel="回顾留出 CDF 最大差",xlim=(0,.27))
+        right.text(val+.008,yy,f"{val:.3f}",va="center",fontsize=9)
+    right.set(yticks=y,yticklabels=[],xlabel="Holdout maximum CDF difference" if en else "回顾留出 CDF 最大差",xlim=(0,.27))
     right.set_ylim(left.get_ylim())
-    right.text(0,1.055,"冻结分布的留出评价",transform=right.transAxes,weight="bold",fontsize=9)
-    export(fig,"stage04_q2_calibration.pdf","stage04_q2_calibration.png",(left,right))
+    right.text(0,1.055,"Distribution discrepancy on holdout" if en else "留出集分布误差",transform=right.transAxes,weight="bold",fontsize=9.5)
+    suffix = "_en" if en else ""
+    export(fig,f"stage04_q2_calibration{suffix}.pdf",f"stage04_q2_calibration{suffix}.png",(left,right))
 
 
-def q2_pairs(matrix):
+def q2_pairs(matrix, lang="zh"):
+    en = lang == "en"
     historical=read(A/"q2_results/q2_summary.json")["experiments"]
     cohorts=[(g["window"],g["replicates"],g["paired"],True) for g in historical if g["condition"]=="main"]
     cohorts.extend((k,g["formal_replicates"],g["detail"]["paired"],False) for k,g in matrix["synthetic"]["formal"].items())
     comparisons=("tight_margin_minus_fcfs","quantile_buffer_minus_fcfs","quantile_buffer_minus_tight_margin")
-    names=("余量 − FCFS","缓冲 − FCFS","缓冲 − 余量")
+    names=("Margin − FCFS","Buffer − FCFS","Buffer − margin") if en else ("余量 − FCFS","缓冲 − FCFS","缓冲 − 余量")
     fig,axes=plt.subplots(1,2,figsize=(7.5,3.25))
     fig.subplots_adjust(left=.18,right=.975,bottom=.17,top=.80,wspace=.22)
-    for ax,(metric,label) in zip(axes,(("completed_ef","绑定工序完成差（项）"),
-                                      ("on_time","准点座包数差（项）"))):
+    for ax,(metric,label) in zip(axes,(("completed_ef","Linked-operation completion difference" if en else "绑定工序完成差（项）"),
+                                      ("on_time","On-time seating difference" if en else "准点座包数差（项）"))):
         for j,(name,color,marker) in enumerate(zip(names,(BLUE,TEAL,RUST),("o","s","^"))):
             for i,(_,_,pairs,is_history) in enumerate(cohorts):
                 cell=pairs[comparisons[j]]
@@ -255,36 +271,46 @@ def q2_pairs(matrix):
         ax.axvline(0,color=GREY,lw=.75)
         ax.axhspan(-.47,1.48,color=PALE,zorder=-2)
         ax.set(xlim=(-.18,1.16),ylim=(3.53,-.53),xlabel=label)
-        ax.set_yticks(range(len(cohorts)),labels=[f"{w}（{n} 对）" for w,n,_,_ in cohorts])
+        ax.set_yticks(range(len(cohorts)),labels=[f"{w} ({n} pairs)" if en else f"{w}（{n} 对）" for w,n,_,_ in cohorts])
         ax.grid(axis="x",color=LINE)
     axes[1].tick_params(axis="y",labelleft=False)
-    axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.01,1.05),fontsize=8.1,
+    axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.01,1.05),fontsize=9,
                    columnspacing=.87,handlelength=.8,borderaxespad=0)
-    export(fig,"stage04_q2_pairs.pdf","stage04_q2_pairs.png",axes)
+    suffix = "_en" if en else ""
+    export(fig,f"stage04_q2_pairs{suffix}.pdf",f"stage04_q2_pairs{suffix}.png",axes)
 
 
-def q3_logic():
+def q3_logic(lang="zh"):
+    en = lang == "en"
     fig,ax=plt.subplots(figsize=(7.5,2.65))
     fig.subplots_adjust(left=.025,right=.975,top=.96,bottom=.07)
-    ax.set(xlim=(0,1),ylim=(0,1)); ax.axis("off")
-    ax.text(.035,.94,"物理与信息时钟（示例顺序）",weight="bold",fontsize=10)
-    for x,label,color in (
-        (.035,"物理发生\n"+r"$t_{\mathrm{f}}$",RUST),(.285,"故障公告\n"+r"$t_{\mathrm{o}}$",BLUE),
-        (.535,"物理恢复\n"+r"$t_{\mathrm{r}}$",RUST),(.785,"恢复确认\n"+r"$t_{\mathrm{c}}$",BLUE),
-    ):
-        box(ax,x,.65,.18,.2,label,color=color,fill="white")
+    ax.set(xlim=(0,1),ylim=(0,1)); ax.axis("off"); flow_frame(ax)
+    ax.text(.035,.94,"Physical and information clocks (illustrative order)" if en else "物理与信息时钟（示例顺序）",weight="bold",fontsize=9.5)
+    labels = (("Physical failure\n"+r"$t_{\mathrm{f}}$", "Notification\n"+r"$t_{\mathrm{o}}$",
+               "Physical recovery\n"+r"$t_{\mathrm{r}}$", "Recovery confirmed\n"+r"$t_{\mathrm{c}}$")
+              if en else ("物理发生\n"+r"$t_{\mathrm{f}}$", "故障公告\n"+r"$t_{\mathrm{o}}$",
+                          "物理恢复\n"+r"$t_{\mathrm{r}}$", "恢复确认\n"+r"$t_{\mathrm{c}}$"))
+    for x,label,color in zip((.035,.285,.535,.785),labels,(RUST,BLUE,RUST,BLUE)):
+        box(ax,x,.65,.18,.2,label,color=color,fill="#F3F5F7")
     for x in (.215,.465,.715): arrow(ax,(x,.75),(x+.07,.75))
-    ax.text(.035,.52,"仿真状态与派车承诺",weight="bold",fontsize=10)
-    for x,label in ((.035,"冻结前缀\n保留持有与占轨"),(.285,"更新可见状态\n识别受影响任务"),
-                    (.535,"局部修复\n必要时扩窗"),(.785,"连续可行性核验\n提交首项动作")):
-        box(ax,x,.21,.18,.2,label,color=TEAL,fs=9.5)
+    ax.text(.035,.52,"Simulation state and dispatch commitments" if en else "仿真状态与派车承诺",weight="bold",fontsize=9.5)
+    labels = (("Freeze prefix\nRetain ownership and track", "Update visible state\nFind affected tasks",
+               "Local repair\nExpand if needed", "Check continuous feasibility\nCommit first action")
+              if en else ("冻结前缀\n保留持有与占轨", "更新可见状态\n识别受影响任务",
+                          "局部修复\n必要时扩窗", "连续可行性核验\n提交首项动作"))
+    for x,label in zip((.035,.285,.535,.785),labels):
+        box(ax,x,.21,.18,.2,label,color=TEAL,fs=9.5,fill="#EDF4F3")
     for x in (.215,.465,.715): arrow(ax,(x,.31),(x+.07,.31),TEAL)
-    export(fig,"stage04_q3_logic.pdf","stage04_q3_logic.png")
+    suffix = "_en" if en else ""
+    export(fig,f"stage04_q3_logic{suffix}.pdf",f"stage04_q3_logic{suffix}.png")
 
 
-def q3_revision():
+def q3_revision(lang="zh"):
+    en = lang == "en"
     summary=read(C/"q3_revision_summary.json")
-    names=("R1 在途接收位关闭","R2 接收位占用与组合故障","R3 空驶停机","R4 带载停机")
+    names=("R1 Receiving closed in transit", "R2 Occupied receiving / combined fault",
+           "R3 Unloaded stoppage", "R4 Loaded stoppage") if en else (
+           "R1 在途接收位关闭","R2 接收位占用与组合故障","R3 空驶停机","R4 带载停机")
     groupkeys=("R1_incoming_seat","R2_occupied_seat_combination","R3_empty_crane","R4_loaded_crane")
     groups=[summary["groups"][key] for key in groupkeys]
     if any(g["paired_n"]!=2 for g in groups):
@@ -293,7 +319,7 @@ def q3_revision():
     fig.subplots_adjust(left=.24,right=.965,top=.81,bottom=.17,wspace=.24)
     seats, recovery = axes
     for j,(policy,pname,color,marker) in enumerate(
-            zip("ABC",("固定参考","局部修复","滚动修复"),(GREY,TEAL,RUST),("o","s","^"))):
+            zip("ABC",("Fixed reference","Local repair","Rolling repair") if en else ("固定参考","局部修复","滚动修复"),(GREY,TEAL,RUST),("o","s","^"))):
         for i,group in enumerate(groups):
             row=group["policies"][policy]
             stats=row["metrics"]
@@ -313,15 +339,16 @@ def q3_revision():
                 observed=stats["recovery_elapsed_s"]
                 assert row["recovery"].get("observed")==2 and observed["n"]==2
                 recovery.scatter(observed["mean"],y,c=color,marker=marker,s=31,zorder=3)
-    seats.set(xlim=(-.15,2.23),xlabel="准点座包（项）",xticks=(0,1,2))
-    recovery.set(xlim=(1350,2990),xlabel="从故障到恢复（s）",xticks=(1400,1800,2200,2600))
+    seats.set(xlim=(-.15,2.23),xlabel="On-time seatings" if en else "准点座包（项）",xticks=(0,1,2))
+    recovery.set(xlim=(1350,2990),xlabel="Time from failure to recovery (s)" if en else "从故障到恢复（s）",xticks=(1400,1800,2200,2600))
     for ax in axes:
         ax.set_ylim(3.52,-.52)
         ax.set_yticks(range(4),labels=names); ax.grid(axis="x",color=LINE)
     axes[1].tick_params(axis="y",labelleft=False)
-    axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.03,1.05),fontsize=8.3,
+    axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.03,1.05),fontsize=9,
                    columnspacing=1.1,handlelength=.8,borderaxespad=0)
-    export(fig,"stage04_q3_revision.pdf","stage04_q3_revision.png",axes)
+    suffix = "_en" if en else ""
+    export(fig,f"stage04_q3_revision{suffix}.pdf",f"stage04_q3_revision{suffix}.png",axes)
 
 
 def main():
@@ -332,16 +359,18 @@ def main():
     args = parser.parse_args()
     configure()
     OUT.mkdir(exist_ok=True)
-    system()
+    for lang in ("zh", "en"):
+        system(lang)
+        q3_logic(lang)
     if not args.public_only:
         q1=q1_input(args.q1_delivery)
         q1_gantt(q1,args.q1_delivery)
         q1_tracks(q1)
     matrix=read(A/"Q2_A2_EVIDENCE_MATRIX.json")
-    q2_calibration(matrix)
-    q2_pairs(matrix)
-    q3_logic()
-    q3_revision()
+    for lang in ("zh", "en"):
+        q2_calibration(matrix, lang)
+        q2_pairs(matrix, lang)
+        q3_revision(lang)
 
 
 if __name__=="__main__":

@@ -1,13 +1,53 @@
 \section{Unified Event-Driven Scheduling Model}
 
 \subsection{Task Generation and Event Dependencies}
-[Body placeholder: generating transport tasks from the plan and event chain, with predecessor dependencies and release conditions.]
+The converter, refining, casting and empty-return operations of each heat form a directed event network. The fixed route determines required predecessors, while dispatch determines the order of crane competition and resource use. If a ladle is reused across heats, delivery, preparation and the next filling are also linked in its ownership chain.
+
+Let $\tau_f$ be the realized predecessor time, $\sigma_{fh}$ its preparation time, and $\mathcal R_h$ the independent boundary-readiness times applicable to task $h$. Physical release is the latest of these requirements:
+\begin{equation}
+r_h=\max\bigl(\mathcal R_h\cup\{\tau_f+\sigma_{fh}:f\in P_h\}\bigr),
+\qquad r_h\le s_h\le u_h\le e_h\le z_h\le a_h .
+\label{eq:ready}
+\end{equation}
+When a required event is missing, no time is invented and the task remains blocked. Before $s_h$, the ladle must enter an authorized source position. Ownership passes from the source to the crane at $u_h$, and from the crane to the destination only at $a_h$. Separating arrival $e_h$ from handoff $a_h$ exposes receiving delay. Once an uninterrupted operation starts, $F_u=B_u+p_u$. In Q2, $p_u$ is sampled; Q3 adds failure and recovery gates.
 
 \subsection{Crane Assignment and Resource Constraints}
-[Body placeholder: crane eligibility, assignment decisions and capacity constraints at process and receiving positions.]
+At any instant, a ladle has exactly one owner: a source position, one crane or a receiving position. Pickup and drop-off require actual handoffs; deleting a reservation does not change ownership. The eligible set $\mathcal K_h$ is determined by the gross-weight bound $m_h^+\le Q_k$, station permissions, authorized route segments, load and equipment availability. For selected tasks,
+\begin{equation}
+ \sum_{k\in\mathcal K_h}y_{hk}=\eta_h,\qquad
+ \sum_j d_{jq}\,\mathbf{1}_{[t_j^{\mathrm{in}},t_j^{\mathrm{out}})}(t)\le c_q(t).
+\label{eq:capacity}
+\end{equation}
+Here $d_{jq}$ is the demand of action $j$ on resource $q$. Half-open occupancy permits a new action when the previous one ends, while an uncompleted handoff remains occupied beyond the window. Each crane performs one action at a time, and the source and destination positions remain reserved through the corresponding handoffs.
+
+Hard time windows bind actual execution events, while the delivery target $d_h$ is stored separately. Caster seating is assessed at $S_i$, and ordinary transport at handoff completion $a_h$. Supply requires completed seating preparation, campaign order and receiving and empty-position capacities. Without tundish buffering or an allowed changeover interval, the model reports seating deviations and supply gaps rather than claiming that no casting interruption occurred.
 
 \subsection{Track Motion and Safety Constraints}
-[Body placeholder: trajectories, safety clearances and kinematic constraints in the shared longitudinal coordinate.]
+A longitudinal coordinate runs west to east along EF, with fixed crane order $\pi$ in each window. At every time,
+\begin{equation}
+ x_k(t)\in[\underline X_k,\overline X_k],\qquad
+ x_{\pi(j+1)}(t)-x_{\pi(j)}(t)\ge D_{\pi(j),\pi(j+1)}(t).
+\label{eq:spacing}
+\end{equation}
+The clearance threshold follows the conditional vehicle types, envelopes and operating zones. Loaded travel, empty travel, waiting, yielding and failed cranes on the track are all included. After merging neighboring trajectory breakpoints, each Q1 gap is affine and can be checked at its endpoints. Q2 and Q3 gaps are quadratic, so an interior stationary point must also be checked. Position, velocity, acceleration, gear and local speed limits are verified together rather than only at arrival and departure.
 
 \subsection{Objective Functions and Evaluation Metrics}
-[Body placeholder: lexicographic objectives and metrics such as waiting, travel time and on-time arrival.]
+Safety and handoff eligibility precede production performance. Within the authorized recovery scope, documented supply interruptions, overdue unserved tasks, maximum and total delay, and plan changes are compared in layers. Where no interruption criterion is available, that component remains unknown. For feasible schedules with the same coverage and motion conventions, ladle waiting and crane travel time are then reduced:
+\begin{equation}
+\begin{split}
+&\min_{\mathrm{lex}}\bigl(N_{\mathrm{break}},N_{\mathrm{unserved}},
+ L_{\max},L_{\mathrm{sum}},N_{\mathrm{change}},W,T_{\mathrm{empty}}+T_{\mathrm{load}}\bigr),\\
+&L_h=[t_h^{\mathrm{del}}-d_h]_+\quad\text{(delivered with a target)},\qquad
+T_{\mathrm{run}}=T_{\mathrm{empty}}+T_{\mathrm{load}} .
+\end{split}
+\label{eq:objectives}
+\end{equation}
+The finite-candidate event rules do not claim global lexicographic optimality. Strict mode retains applicable plan bounds, while lateness-enabled results diagnose the difference between missing a target and physical obstruction.
+
+The waiting of one transport consists of nonoverlapping intervals:
+\begin{equation}
+ W_h=(s_h-r_h)+W_h^{\mathrm{stop}}+(z_h-e_h)
+     +(B_{u(h)}-a_h).
+\label{eq:wait}
+\end{equation}
+The last term applies only to a known successor operation; loading/unloading and empty-crane waiting are reported separately. Source admission to lifting may be further distinguished. If a start is known but an endpoint is not, waiting is retained as a right-censored lower bound at $H$; an unknown start is counted separately. Travel time is summed over actual movement segments, with braking as a component. Completion, seating punctuality and waiting use their own fixed denominators, and boundary legs are not mixed into executable assignments.

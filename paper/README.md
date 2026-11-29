@@ -1,6 +1,6 @@
 # 论文 LaTeX 模板使用说明
 
-中文版 `main.tex` 已填入本轮修订稿，是 Workbench 的默认入口。英文版 `main_en.tex` 保留模板，共用版式、编号与结果接口。复现方式和证据边界见 [修订说明](../stages/04_final_convergence/A/REVISION_NOTES.md)。
+中文版 `main.tex` 已填入本轮修订稿，是 Workbench 的默认入口。英文版 `main_en.tex` 已同步翻译，共用版式、编号与结果接口。复现方式和证据边界见 [修订说明](../stages/04_final_convergence/A/REVISION_NOTES.md) 与 [双语修订交接](../stages/04_paper_plan/B/BILINGUAL_REVISION_HANDOFF.md)。
 
 ## 目录结构
 
@@ -18,7 +18,8 @@ paper/
 ├── appendix/
 │   ├── appendix_zh.tex # 中文附录 A 核心算法与伪代码
 │   ├── ai_use_zh.tex   # 中文稿的 AI 使用报告
-│   └── appendix_en.tex
+│   ├── appendix_en.tex # 英文附录
+│   └── ai_use_en.tex   # 英文稿的 AI 使用报告
 ├── references.bib      # 共享文献库（中英文共用）
 └── results.tex         # Workbench 生成，不入库、不手改
 ```
@@ -36,6 +37,13 @@ python -B .agents/skills/mathodology-workbench/scripts/mtd.py sync
 ```powershell
 latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error paper/main.tex
 latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
+```
+
+英文版表格由中文版表格复制标签生成，英文图由同一脚本生成：
+
+```powershell
+python -B code/paper_stage04_tables_en.py
+python -B code/paper_stage04_figures.py --public-only
 ```
 
 或进入 `paper/` 后把文件参数改为 `main.tex` / `main_en.tex`。需要目录、页码和交叉引用稳定时，必须让 latexmk 完成多轮编译；只跑一次 XeLaTeX 会留下未解析的引用。
