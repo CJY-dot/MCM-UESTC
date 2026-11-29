@@ -1,0 +1,128 @@
+{
+  "schema": "mcm-uestc.q2-c-findings/1",
+  "base": "dbebeb2a6303280d9230366c116603d4b8364a2f",
+  "audited_pr": 17,
+  "audited_head": "56eff53f327f5b40d97b0d0cc360b0d9b9c0ee5f",
+  "findings": [
+    {
+      "finding_id": "C-A2-01",
+      "severity": "Major",
+      "related_member": "A",
+      "file_path": "code/dispatch/q2_a2_parking_probe.py",
+      "line_or_location": "scan() 72–98，main() 151–160；A2 head 56eff53。",
+      "description": "入口扫描前缺少冻结归档校验。结果只累计 compared，缺少逐窗、配置和重复的唯一键覆盖断言。",
+      "evidence": {
+        "source": "C_VERIFIED",
+        "trigger": "两窗、每窗一个条件、每条件两个目标编号的合成夹具；分别删除登记成员、修改成员字节、删除目标编号、用重复编号替代缺号。",
+        "observed": "原入口在四种异常下均能返回结果，三个异常的 compared 仍为 4。外层校验后的真实复播覆盖 288 个唯一键并与 A 签名输出逐字节一致。",
+        "expected": "登记成员或键集合异常立即退出失败。合法对照产生预期完整集合。",
+        "reproduction": "local/stage03_c_q2_independent_acceptance/parking_c/verify_probe.py --guards <新 JSON>。最小补丁副本及钩子验证见该目录。"
+      },
+      "scientific_impact": "若以后把不完整样本当作 288 轮，会高估有限停车搜索的覆盖。本轮经外层复核的零新增历史见证依然成立。",
+      "recommended_action": "查档前复用 verified_archive。以预注册的 (window, condition, replicate_id) 集合计数，拒绝重复，在写出前断言无缺键。合并前补缺件、错配、重复与合法对照测试。",
+      "verification_status": "GAP"
+    },
+    {
+      "finding_id": "C-A2-02",
+      "severity": "Minor",
+      "related_member": "A",
+      "file_path": "code/dispatch/q2_a2_synthetic.py",
+      "line_or_location": "detail_from_archive() 232–270；A2 head 56eff53。",
+      "description": "明细入口根据记录数判断正式样本完整，未查正式 ID 的唯一和集合。整组文件缺失时跳过。",
+      "evidence": {
+        "source": "C_VERIFIED",
+        "trigger": "两行 S1 小夹具缩小计数配置。将 ID 40 复制两份替代 ID 41，并省略 S2 文件。",
+        "observed": "原辅助函数返回两条 S1 样本并略过缺少的 S2。C 外层规则拒绝重复和缺组。真实两组合计 1,000 个正式重复的唯一 ID 均为 40–539。",
+        "expected": "每个指定场景存在，键无重复并恰等于预注册 ID。",
+        "reproduction": "local/stage03_c_q2_independent_acceptance/check_detail_guard.py <新目录>，运行记录 20261129-123613-stage03_q2_c_a2_detail_guard。"
+      },
+      "scientific_impact": "损坏明细可能改变配对与置信区间。本轮真实档案的全组复算与正式公开矩阵一致。",
+      "recommended_action": "先校验场景文件全集及 ID 40–539，按唯一重复键组成配对，保留两种针对性负例。",
+      "verification_status": "GAP"
+    },
+    {
+      "finding_id": "C-A2-03",
+      "severity": "Minor",
+      "related_member": "A",
+      "file_path": "stages/03_implementation/A/Q2_A2_EVIDENCE_MATRIX.json",
+      "line_or_location": "synthetic.profile_sensitivity 的早期汇总及配套先导/正式首版摘要；A2 head 56eff53。",
+      "description": "部分早期汇总只保留均值、P50、P90，没有当前摘要函数输出的 P10。",
+      "evidence": {
+        "source": "C_VERIFIED",
+        "observed": "当前正式明细及公开比较矩阵可独立重算。首版 synthetic/summary.json 的各批及敏感性摘要每批各缺 117 个 P10 字段，已有对应数值无差异。",
+        "reproduction": "local/stage03_c_q2_independent_acceptance/strategy_c/recheck.py"
+      },
+      "scientific_impact": "报告需明确 P10 覆盖的版本和组别，可从原逐次记录补齐。核心完工、准点及等待结论不变。",
+      "recommended_action": "用校验后的原始记录生成缺失的 P10，或在交接说明早期摘要字段范围。无需重跑调度。",
+      "verification_status": "GAP"
+    },
+    {
+      "finding_id": "C-A2-04",
+      "severity": "Observation",
+      "related_member": "A",
+      "file_path": "stages/03_implementation/A/Q2_A2_STRATEGY_COMPARISON.md",
+      "line_or_location": "开头及 §2、§4–5；A2 head 56eff53。",
+      "description": "历史排序零差、合成余量收益和独立分位缓冲收益需要分别表述。",
+      "evidence": {
+        "source": "C_VERIFIED",
+        "observed": "G0 25,407 条成功决策仅一项任务，CP01–CP06 的重包严格续排在放松运动条件下仍逾界。S1/S2 仅在当前冻结合成竞争中两种余量规则取得同样收益，首次可竞争的两项缓冲均为零。",
+        "reproduction": "checkpoints_c/verify_checkpoints.py、checkpoints_c/checkpoint_time_bounds.py、strategy_c/recheck.py，均在本轮忽略目录。"
+      },
+      "scientific_impact": "支持已核 G0 状态与 S1/S2 机制，现场竞争或独立缓冲效用的外推没有足够证据。",
+      "recommended_action": "用已核 G0 承诺和六点限定历史零差。另设有非零缓冲且能改变相对排序的受控竞争，再研究 Quantile Buffer 的增量价值。",
+      "verification_status": "CONDITIONAL"
+    },
+    {
+      "finding_id": "C-A2-05",
+      "severity": "Observation",
+      "related_member": "A/B",
+      "file_path": "code/dispatch/q2_a2_evidence.py",
+      "line_or_location": "plan_ledger() 95–132、endpoint_results() 149–207。",
+      "description": "新增开浇、终浇的到期分母和事件匹配通过核验，适用口径为连铸子台账。",
+      "evidence": {
+        "source": "C_VERIFIED",
+        "observed": "每窗七炉计划端点真实可追溯，六炉映射。每种端点按每窗每策略 500 次有 3,500 到期，其中 500 无映射。开浇/终浇同时准点 252/253 项次。",
+        "reproduction": "local/stage03_c_q2_independent_acceptance/check_milestones.py <新 JSON>"
+      },
+      "scientific_impact": "扩展了按计划事件的量化证据。整份生产计划完成率、实际断浇及全工序准点率仍缺独立分母和事件判据。",
+      "recommended_action": "保留未映射、窗末无事件、已观察迟到的区分。按终端工序与外部交接定义补齐全生产计划。",
+      "verification_status": "VERIFIED"
+    },
+    {
+      "finding_id": "C-A2-06",
+      "severity": "Observation",
+      "related_member": "B/负责人",
+      "file_path": "stages/03_implementation/B/Q2_EVIDENCE_AUDIT.md",
+      "line_or_location": "§5—§9；内容提交 98a4844221c42acfdc60a83c4b06778e93f267bd。",
+      "description": "路径许可、源位实到、历史公告、外部资源能力和真实竞争仍缺。",
+      "evidence": {
+        "source": "C_VERIFIED + A/B_REPORTED",
+        "observed": "每窗四条缺授权路径继续阻塞并留在 EF 分母。批准 Stage 02 的 49,717 条实际观察无可用可见时刻。标准化 Q1 的 49,653/0 是 B 报告口径。B 真实竞争认证列表为空，动力学参数授权条件仿真。"
+      },
+      "scientific_impact": "物理可吊、实际供钢中断、全计划可靠性和现场策略收益不能按冻结代理直接推断。",
+      "recommended_action": "补来源位占用和可见公告、获准路径、渡车及回程容量和硬释放、供钢判据及审核过的竞争状态。",
+      "verification_status": "NOT VERIFIED"
+    },
+    {
+      "finding_id": "C-A2-07",
+      "severity": "Observation",
+      "related_member": "A/B",
+      "file_path": "stages/03_implementation/A/Q2_A2_EVIDENCE_MATRIX.json",
+      "line_or_location": "source_provenance；A2 head 56eff53。",
+      "description": "A 环境曾校验 PR #15 私有明细和 Q1 final1 历史包。本机只具有可独立验证的批准源表、冻结 G0 历史档与 A2 登记证据。",
+      "evidence": {
+        "source": "A/B_REPORTED",
+        "missing_paths": [
+          "local/stage03_a_q2_metrics/delivery/",
+          "problem/data/processed/stage03_q1_visibility_verification/final1/q1_instance.json",
+          "problem/data/processed/stage03_q1_visibility_verification/final1/q1_policy_view.json",
+          "problem/data/processed/stage03_q1_visibility_verification/final1/q1_simulator_truth.json"
+        ],
+        "observed": "#16 的同源 G0 全归档复算及公开指标保持有效。"
+      },
+      "scientific_impact": "私有包逐字节同源仍待核，当前归档数学和统计复算有独立证据。",
+      "recommended_action": "只有需要复核这两个原始包的逐字节来源时再授权提供。",
+      "verification_status": "NOT VERIFIED"
+    }
+  ]
+}
