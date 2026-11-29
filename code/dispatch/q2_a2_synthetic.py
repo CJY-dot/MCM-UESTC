@@ -366,13 +366,16 @@ def check_detail_result(policy, result, case, settings, tape):
                                              for row in rows):
             raise ValueError(f"Incomplete or malformed synthetic {table}: {policy}.")
     check_task_rows(result["tasks"], policy)
+    if any(not finite_number(row[key]) for row in result["events"] for key in ("time_s", "visible_at_s")):
+        raise ValueError(f"Malformed synthetic event time: {policy}.")
     if any(type(row["demand"]) is not int or row["demand"] != 1
-           or type(row["retained_at_horizon"]) is not bool for row in result["occupancy"]):
-        raise ValueError(f"Malformed synthetic occupancy demand or retention: {policy}.")
+           or type(row["retained_at_horizon"]) is not bool or not finite_number(row["start_s"])
+           or (row["end_s"] is not None and not finite_number(row["end_s"])) for row in result["occupancy"]):
+        raise ValueError(f"Malformed synthetic occupancy record: {policy}.")
     for decision in result["decisions"]:
         candidates = decision["candidates"]
         required = {"task_id", "crane_id", "margin_s", *CANDIDATE_TIMES}
-        if not isinstance(candidates, list) or any(
+        if not finite_number(decision["now_s"]) or not isinstance(candidates, list) or any(
             not isinstance(option, dict) or set(option) != required
             or any(not finite_number(option[key]) for key in CANDIDATE_TIMES)
             or (option["margin_s"] is not None and not finite_number(option["margin_s"]))
@@ -389,7 +392,10 @@ def check_detail_result(policy, result, case, settings, tape):
             or metrics["hard_violations"] != 0):
         raise ValueError(f"Incomplete or invalid synthetic outcome metrics: {policy}.")
     clearance = verify(case, settings, result, tape)
-    if result["gap"] != clearance or metrics["min_gap"] != clearance["min_gap"]:
+    gap = result["gap"]
+    if (gap != clearance or gap["ok"] is not True
+            or any(not finite_number(gap[key]) for key in ("min_gap", "time_s", "threshold", "margin"))
+            or metrics["min_gap"] != clearance["min_gap"]):
         raise ValueError(f"Invalid synthetic clearance result: {policy}.")
 
 
@@ -401,6 +407,9 @@ def check_task_rows(tasks, policy):
             raise ValueError(f"Malformed synthetic task reasons: {policy}.")
         if type(task["required_in_ef_scope"]) is not bool:
             raise ValueError(f"Malformed synthetic task scope flag: {policy}.")
+        if any(task[key] is not None and not finite_number(task[key])
+               for key in ("plan_target_s", "drop_complete_s", "wait_censored_s")):
+            raise ValueError(f"Malformed synthetic task time: {policy}.")
         if task["drop_complete_s"] is None:
             if set(task) != base or task["crane_id"] is not None:
                 raise ValueError(f"Malformed synthetic undelivered task: {policy}.")

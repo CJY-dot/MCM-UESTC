@@ -214,6 +214,11 @@ class FormalArchiveTests(unittest.TestCase):
                 self.write_group("S1", [row, second])
                 with self.assertRaisesRegex(ValueError, r"Malformed synthetic (occupancy|task scope)"):
                     self.detail()
+        row = deepcopy(first)
+        row["results"]["fcfs"]["gap"]["ok"] = 1
+        self.write_group("S1", [row, second])
+        with self.assertRaisesRegex(ValueError, "Invalid synthetic clearance result"):
+            self.detail()
 
     def test_generated_runs_allow_explicitly_unstarted_groups(self):
         (self.archive / "S2_main.jsonl.gz").unlink()
