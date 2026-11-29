@@ -120,11 +120,12 @@ mtd.py check --compile   0 error(s), 0 warning(s), 0 note(s)
 ```
 
 - 未提交 PDF、aux/log/toc 等生成物；`results.tex` 仍由 `.gitignore` 排除。
+- 上述 Workbench 检查在 `contest=null` 下运行，**不包含**自动 25 页超限检查；超页仍需按第 9 节第 2 条人工核对。
 
 ## 9. 尚存问题
 
 1. 英文正文使用 Times New Roman（本机有则用，无则回退 TeX Gyre Termes），中文正文宋体；Word 原件的 Normal 样式是 Arial 10.5 pt，但原件没有正文样本，正文以任务要求的「至少 12 pt、英文衬线」为准。
-2. `contest` 仍为 `null`，25 页计数由模板自身机制保证；`SolutionLastPage` 标签已预留给 Workbench 的 MCM 页数检查。
+2. **25 页自动超页检查尚未启用。** `.mathodology/config.json` 的 `contest` 仍为 `null`；模板只实现计数和 `Page X of Y` 显示，不等于 Workbench 的页数超限检查。`SolutionLastPage` 标签已放在附录前；如团队决定启用，把 `contest` 改为 `mcm` 后 `mtd.py check` 就会读取该标签。启用前，写作阶段必须对中英文最终 PDF 分别核对 `MainSolutionLastPage`（两版分别检查）。
 3. 空白模板页数不代表终稿，写作阶段必须重新核对 `MainSolutionLastPage`。
 4. 参考文献库为空（未编造条目）；加引用前参考文献页只有标题，`Empty thebibliography` 警告属正常。
 5. 目录一页的余量有限；不要新增一级章节，否则会溢出到两页并增加计数页数。
@@ -133,4 +134,4 @@ mtd.py check --compile   0 error(s), 0 warning(s), 0 note(s)
 
 ## 10. 提交状态
 
-按成员 B 要求，本轮**不创建、不合并 PR**：改动只在本地分支 `stage04-b-latex-template`，等待成员 B 审查后自行推送和提交。
+分支已推送；PR 已创建为 #21（#20 因分支 force push 后无法重开，保持关闭）。PR #21 通过审查后合并；不在模板分支内直接向 `main` 提交。

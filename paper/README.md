@@ -73,6 +73,8 @@ Select-String -Path paper\main.aux -Pattern "MainSolutionLastPage"
 
 `main.aux` 中该标签的页码字段就是当前计数页数；也可直接翻到 PDF 中参考文献最后一页的页眉 `Page X of Y`。空白模板的页数不代表最终论文页数，填入正文后必须重新核对。
 
+**注意：** `Page X of Y` 只是模板计数，不等于 Workbench 的自动超页检查。`.mathodology/config.json` 的 `contest` 为 `null`，默认不检查 25 页上限；写作阶段必须对中英文最终 PDF 分别核对 `MainSolutionLastPage`。如需启用 Workbench 的检查，把 `contest` 改为 `mcm`（`SolutionLastPage` 标签已在附录前预留）。
+
 ## 正文结构
 
 九章目录固定，中英文逐节对应，不要自行增删一级标题：
