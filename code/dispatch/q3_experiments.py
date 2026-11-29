@@ -398,6 +398,37 @@ def execute(config, samples, output):
             "groups": {label: group_statistics(entries) for label, entries in groups.items()}}
 
 
+def historical_release(value, metric=""):
+    """Release small historical groups without exact singletons or quantiles."""
+    if not isinstance(value, dict):
+        return value
+    if {"n", "mean", "p50", "p90"} <= value.keys():
+        n, mean = value["n"], value["mean"]
+        if n < 2 or mean is None:
+            released = None
+        elif "rate" in metric or "fraction" in metric:
+            released = round(mean, 3)
+        elif metric.endswith("_m") or not metric.endswith("_s") and metric in CORE_COUNTS:
+            released = round(mean, 2)
+        else:
+            released = round(mean, 0)
+        return {"n": n, "mean": released,
+                **{key: val for key, val in value.items() if key in {"lower_n", "higher_n", "equal_n"}}}
+    return {key: historical_release(child, metric if key in {"complete_case", "observed_lower_bound"}
+                                   else key) for key, child in value.items()}
+
+
+def public_summary(summary, config):
+    history = set(config["historical"]["windows"])
+    groups = {key: historical_release(value) if key.split("/")[1] in history else value
+              for key, value in summary["groups"].items()}
+    return summary | {
+        "groups": groups,
+        "release_rule": "Historical cells publish counts and rounded means only (minimum two observed values); "
+                        "full precision and quantiles stay local. Controlled synthetic cells retain quantiles.",
+    }
+
+
 def run(args):
     config = frozen_config(args.config)
     destination = args.output.resolve()
@@ -421,7 +452,7 @@ def run(args):
         "config_seed": config["seed"],
         "python": platform.python_version(),
         "implementation_lf_sha256": {name: file_hash(ROOT / "code/dispatch" / name, normalize=True)
-                                      for name in ("q3_scheduler.py", "q3_crane.py", "q3_experiments.py")},
+                                      for name in ("q3_scheduler.py", "q3_audit.py", "q3_crane.py", "q3_experiments.py")},
         "sources": {"historical": historical_input, "synthetic": synthetic_input},
         "sampling": "Same tape, approved physical state, fault and announcements for all policies in a pair.",
         "statistics": "Within-group empirical summaries and paired descriptive differences (right minus left).",
@@ -432,9 +463,11 @@ def run(args):
         **comparisons,
     }
     save(output / "summary.json", summary)
+    save(output / "public_summary.json", public_summary(summary, config))
     save(output / "private_manifest.json", {
         "git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "files": {name: sha(output / name) for name in ("private_runs.jsonl.gz", "summary.json")},
+        "files": {name: sha(output / name) for name in
+                  ("private_runs.jsonl.gz", "summary.json", "public_summary.json")},
     })
     print(f"Verified {summary['total_paired_samples']} Q3 pairs and {summary['total_policy_runs']} policy runs.")
 

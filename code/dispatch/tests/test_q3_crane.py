@@ -139,9 +139,12 @@ class LoadedOutageTests(unittest.TestCase):
         self.assertEqual(report["delivery_s"], 17.)
         self.assertGreater(report["rejoin_s"], 17.)
         hold = next(row for row in report["paths"]["C2"] if row["mode"] == "wait_drop")
-        self.assertEqual((hold["t1_s"], hold["ladle_id"], hold["x1"]), (17., "SYN-L1", 26.))
+        self.assertEqual((hold["t1_s"], hold["ladle_id"], hold["x1"]), (16., "SYN-L1", 26.))
+        drop = next(row for row in report["paths"]["C2"] if row["mode"] == "drop")
+        self.assertEqual((drop["t0_s"], drop["t1_s"], drop["ladle_id"]), (16., 17., "SYN-L1"))
         post = next(row for row in report["paths"]["C2"] if row["t0_s"] == 17.)
         self.assertEqual((post["mode"], post["load_state"], post["ladle_id"]), ("yield", "no_load", None))
+        self.assertEqual(post["gear"], "creep")
 
 
 if __name__ == "__main__":

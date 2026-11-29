@@ -10,7 +10,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from q3_experiments import (
-    POLICIES, compact_distribution, compare_commonly_observed_waits, pre_notice_prefix, read_replicates,
+    POLICIES, compact_distribution, compare_commonly_observed_waits, pre_notice_prefix,
+    public_summary, read_replicates,
 )
 
 
@@ -69,6 +70,17 @@ class RegisteredInputsTests(unittest.TestCase):
                          [1, 1, 1])
         self.assertEqual([item["metrics"]["wait_common_complete_sum_s"] for item in observed.values()],
                          [2.0, 5.0, 3.0])
+
+    def test_historical_release_omits_quantiles_and_singletons_in_nested_metrics(self):
+        waits = {"complete_case": {"n": 1, "mean": 432.125, "p50": 432.125, "p90": 432.125}}
+        paired = {"n": 2, "mean": 25.37, "p50": 25.37, "p90": 66.728, "higher_n": 1}
+        group = {"supply_gap_proxy": waits, "paired_wait_s": paired}
+        summary = {"groups": {"F1/Q1W07": group, "F3B/S2": group}}
+        output = public_summary(summary, {"historical": {"windows": ["Q1W07"]}})
+        historic = output["groups"]["F1/Q1W07"]
+        self.assertEqual(historic["supply_gap_proxy"]["complete_case"], {"n": 1, "mean": None})
+        self.assertEqual(historic["paired_wait_s"], {"n": 2, "mean": 25., "higher_n": 1})
+        self.assertEqual(output["groups"]["F3B/S2"], group)
 
 
 if __name__ == "__main__":

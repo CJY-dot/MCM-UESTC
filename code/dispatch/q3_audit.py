@@ -62,7 +62,7 @@ def check_fault_timeline(faults, log, horizon):
         raise ValueError("Q3 fault timeline has missing, duplicate or out-of-order phases.")
 
 
-def replay_snapshot(snapshot, at, result, tracks, known, announced):
+def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_boundary):
     if (not isclose(snapshot["now_s"], at, rel_tol=0, abs_tol=EPS)
             or {key: tuple(value) for key, value in snapshot["known_open"].items()} != known
             or snapshot["known_fault_history"] is not announced):
@@ -85,10 +85,33 @@ def replay_snapshot(snapshot, at, result, tracks, known, announced):
         by_type[event["event_type"]].add(event["task_id"])
     completed = set().union(*(by_type[ends] for _, ends in SERVICES.values()))
     committed = {row["chosen_task_id"] for row in decisions[:commitment_count]}
+    tasks = {task["id"]: task for task in case["tasks"]}
+    actual = {task["task_id"]: task for task in result["tasks"]}
+    active = committed - by_type["drop_complete"]
     if (holders != snapshot["holders"] or completed != set(snapshot["completed"])
             or by_type["physical_release"] != set(snapshot["released"])
-            or committed - by_type["drop_complete"] != set(snapshot["active"])):
+            or active != set(snapshot["active"])):
         raise ValueError("Q3 snapshot differs from the handoff, service, or commitment prefix.")
+    expected_operations = {tid: {key: actual[tid][key] for key in
+                                ("crane_id", "source", "receiver", "lift_s", "drop_s", "parking_end_s")}
+                           for tid in active}
+    claims = Counter(actual[tid]["receiver"] for tid in committed - by_type["drop_start"])
+    claims.update(f"return/{tasks[tid]['destination']}" for tid in by_type["supply_start"] - by_type["supply_end"])
+    visible_claims = snapshot["claims"]
+    if (snapshot.get("locked_operations") != expected_operations
+            or any(type(n) is not int or n < 0 for n in visible_claims.values())
+            or {key: n for key, n in visible_claims.items() if n} != claims):
+        raise ValueError("Q3 snapshot invents or removes a committed operation or occupancy claim.")
+    started = {event["task_id"]: event["time_s"] for event in event_prefix
+               if event["event_type"] in {pair[0] for pair in SERVICES.values()}
+               and event["task_id"] not in completed}
+    progress = dict.fromkeys(started, "running")
+    for tid in by_type["prepare_complete"] - by_type["supply_start"]:
+        if after_boundary or tasks[tid]["service"]["not_before_s"] < at - EPS:
+            if tasks[tid]["service"]["not_before_s"] <= at + EPS:
+                progress[tid] = "cast_wait"
+    if snapshot["service_started_s"] != started or snapshot["stage_progress"] != progress:
+        raise ValueError("Q3 snapshot misstates service progress.")
     event_ids = {row["event_id"] for row in event_prefix}
     occupied = [row | {"end_s": None, "end_event_id": None, "retained_at_horizon": True}
                 for row in result["occupancy"] if row["start_event_id"] in event_ids
@@ -96,20 +119,32 @@ def replay_snapshot(snapshot, at, result, tracks, known, announced):
     if sorted(occupied, key=lambda row: row["start_event_id"]) != sorted(
             snapshot["occupancy"], key=lambda row: row["start_event_id"]):
         raise ValueError("Q3 snapshot loses or invents physical resource occupancy.")
-    if set(snapshot["cranes"]) != tracks.keys():
+    locked = snapshot.get("locked_tracks")
+    if not isinstance(locked, dict) or set(snapshot["cranes"]) != tracks.keys() or set(locked) != tracks.keys():
         raise ValueError("Q3 snapshot omits an occupied crane.")
     for cid, record in snapshot["cranes"].items():
         track = tracks[cid]
         segment = next((row for row in track if row["t0_s"] <= at < row["t1_s"]), track[-1])
         x, v = state_at(segment, at)
         held = next((ladle for ladle, owner in holders.items() if owner == cid), None)
+        past = locked[cid]
+        stop = past[-1]["t1_s"] if past else None
+        current = next((row for row in past if row["t0_s"] <= at < row["t1_s"]), {})
         if (not isclose(record["x"], x, rel_tol=0, abs_tol=1e-7)
                 or not isclose(record["v"], v, rel_tol=0, abs_tol=1e-7)
                 or record["held_ladle_id"] != held or record["track_presence"] is not True):
             raise ValueError(f"Q3 snapshot invents motion or loses the held ladle: {cid!r}")
+        if (past != track[:len(past)] or snapshot["locked_until_s"][cid] != stop
+                or record["gear"] != current.get("gear") or record["phase"] != current.get("mode")
+                or record["task_id"] != current.get("task_id")
+                or record["load_state"] != current.get("load_state", "no_load")):
+            raise ValueError(f"Q3 snapshot misstates the locked path or crane phase: {cid!r}")
+    for operation in expected_operations.values():
+        if (snapshot["locked_until_s"][operation["crane_id"]] or 0) < operation["parking_end_s"] - EPS:
+            raise ValueError("Q3 snapshot omits a committed crane's parking suffix.")
 
 
-def check_snapshots(result, log):
+def check_snapshots(case, result, log):
     """Independently replay the prefix and forbid process faults from editing locked moves."""
     tracks = defaultdict(list)
     for segment in result["trajectories"]:
@@ -124,16 +159,17 @@ def check_snapshots(result, log):
         if (any(entry["before"] != before or entry["after"] != after for entry in entries)
                 or before["commitment_count"] != after["commitment_count"]
                 or before["locked_until_s"] != after["locked_until_s"]
+                or before["locked_tracks"] != after["locked_tracks"]
                 or before["event_count"] > after["event_count"]):
             raise ValueError("Q3 fault batch changes an already locked motion or physical prefix.")
-        replay_snapshot(before, at, result, tracks, known, announced)
+        replay_snapshot(before, at, case, result, tracks, known, announced, False)
         for entry in entries:
             if entry["phase"] == "notice":
                 known[entry["fault_id"]] = entry["kind"], entry["target"]
                 announced = True
             elif entry["phase"] == "clear":
                 known.pop(entry["fault_id"], None)
-        replay_snapshot(after, at, result, tracks, known, announced)
+        replay_snapshot(after, at, case, result, tracks, known, announced, True)
         batches += 1
     return batches
 
@@ -322,22 +358,23 @@ def necessary_time_certificates(case, profile, tape, intervals, admitted, requir
     return certificates
 
 
-def classify_case(faults, result, admitted, required, certificates, changes):
+def classify_case(faults, result, required, certificates, changes, recovery):
     if not faults:
         return "no_fault_replay"
     if any(row["deadline_type"].startswith("hard_") for row in certificates):
         return "physically_infeasible"
-    deadlines = {tid: admitted[tid]["plan_target_s"] for tid in required
-                 if admitted[tid]["plan_target_s"] is not None and
-                 admitted[tid]["plan_target_s"] <= result["horizon_s"]}
+    deadlines = {row["task_id"]: row["plan_target_s"] for row in result["tasks"]
+                 if row["required_in_ef_scope"] and row["plan_target_s"] is not None
+                 and row["plan_target_s"] <= result["horizon_s"]}
     actual = {row["task_id"]: row["drop_complete_s"] for row in result["tasks"]}
     all_delivered = all(actual[tid] is not None for tid in required)
-    if (all_delivered and deadlines and
-            all(actual[tid] <= due + EPS for tid, due in deadlines.items())):
+    witnessed = all_delivered and recovery["at_s"] is not None
+    if (witnessed and deadlines and
+            all(actual[tid] is not None and actual[tid] <= due + EPS for tid, due in deadlines.items())):
         return "strict_plan_feasible"
-    if all_delivered and not deadlines and changes["count"] == 0:
+    if witnessed and not deadlines and changes["count"] == 0:
         return "strict_plan_feasible"
-    if (deadlines and all(actual[tid] is not None for tid in deadlines)
+    if (witnessed and deadlines and all(actual[tid] is not None for tid in deadlines)
             and any(row["deadline_type"] == "plan_delivery" for row in certificates)):
         return "necessary_delay_with_witness"
     return "search_undetermined"
@@ -355,12 +392,12 @@ def audit_dispatch(case, profile, tape, faults, plan, result, fault_log, affecte
     issues = Counter(issue["code"] for issue in event["issues"] + motion["issues"])
     if issues or not motion["full_track_coverage"]:
         raise ValueError(f"Q3 hard replay checks failed: {dict(issues)!r}")
-    batches = check_snapshots(result, fault_log)
+    batches = check_snapshots(case, result, fault_log)
     changes = plan_changes(plan, result)
     admitted = admitted_tasks(case, profile)
     recovery, required = recovery_measure(result, faults, fault_log, set(affected), admitted)
     certificates = necessary_time_certificates(case, profile, tape, intervals, admitted, required)
-    classification = classify_case(faults, result, admitted, required, certificates, changes)
+    classification = classify_case(faults, result, required, certificates, changes, recovery)
     return {"changes": changes, "recovery": recovery, "classification": classification,
             "certificates": certificates, "audit": {"issues": [], "full_track_coverage": True,
              "min_gap_m": motion["min_gap"], "min_margin_m": motion["min_margin"],

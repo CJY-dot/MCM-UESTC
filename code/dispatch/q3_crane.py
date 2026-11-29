@@ -241,16 +241,21 @@ def loaded_outage(profile, initial, nominal, crane, load, outage, horizon, *, fo
                 resumed = None
             if resumed is not None:
                 arrival = resumed[-1]["t1_s"] if resumed else ready
-                delivery = max(arrival, load.receiver_ready_s) + load.drop_operation_s
+                drop_start = max(arrival, load.receiver_ready_s)
+                delivery = drop_start + load.drop_operation_s
                 if delivery <= cutoff + EPS:
-                    if delivery > arrival:
-                        resumed.append(hold_segment(arrival, delivery, load.destination_m, crane_id=crane,
+                    if drop_start > arrival:
+                        resumed.append(hold_segment(arrival, drop_start, load.destination_m, crane_id=crane,
                                                     mode="wait_drop", load=load.load_state,
+                                                    task_id=load.task_id, ladle_id=load.ladle_id))
+                    if delivery > drop_start:
+                        resumed.append(hold_segment(drop_start, delivery, load.destination_m, crane_id=crane,
+                                                    mode="drop", load=load.load_state,
                                                     task_id=load.task_id, ladle_id=load.ladle_id))
                     for point in sorted(profile["parking_positions_m"], key=lambda p: abs(p - load.destination_m)):
                         try:
                             parking = plan_move(profile, load.destination_m, point, delivery,
-                                                crane_id=crane, mode="yield")
+                                                gear="creep", crane_id=crane, mode="yield")
                             carrier = emergency + loaded_hold(ready) + resumed + parking
                             final_paths = tracks | {crane: _cover(carrier, crane, initial[crane], horizon)}
                             gap = verified(final_paths)
@@ -288,7 +293,7 @@ def _target_status(delivery, earliest, target):
 
 def _profile(speed, acceleration, gap, parking):
     order = ("C1", "C2", "C3", "C4", "C5")
-    motion = {"gear_speed_caps_m_s": {"cruise": speed}, "acceleration_m_s2": acceleration,
+    motion = {"gear_speed_caps_m_s": {"cruise": speed, "creep": speed / 2}, "acceleration_m_s2": acceleration,
               "deceleration_m_s2": acceleration}
     return {
         "rail_limits_m": (0., 100.), "crane_order": order, "parking_positions_m": parking,

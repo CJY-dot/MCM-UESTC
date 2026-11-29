@@ -218,9 +218,13 @@ class FaultDispatch(Dispatch):
         seeds = ({target} if kind == "root_delay" else
                  {tid for tid in self.open if self.tasks[tid]["destination"] == target
                   and self.work.get(tid) != "running"})
-        stations = {self.tasks[tid][field] for tid in seeds for field in ("origin", "destination")}
-        seeds |= {tid for tid in self.active.keys() - self.completed.keys()
-                  if {self.tasks[tid]["origin"], self.tasks[tid]["destination"]} & stations}
+        resource_neighbours = defaultdict(set)
+        lookahead = self.now + self.rolling["lookahead_s"]
+        near_plan = {tid for tid, row in self.plan.items()
+                     if row["time_s"] <= lookahead and row["drop_s"] >= self.now}
+        for tid in (near_plan | self.active.keys()) & (self.open - self.completed.keys()):
+            for field in ("origin", "destination"):
+                resource_neighbours[self.tasks[tid][field]].add(tid)
         seen = set()
         queue = sorted(seeds - self.completed.keys())
         while queue:
@@ -228,7 +232,9 @@ class FaultDispatch(Dispatch):
             if tid in seen:
                 continue
             seen.add(tid)
-            queue.extend(sorted(self.followers[tid] - self.completed.keys() - seen))
+            task = self.tasks[tid]
+            linked = self.followers[tid] | resource_neighbours[task["origin"]] | resource_neighbours[task["destination"]]
+            queue.extend(sorted(linked - self.completed.keys() - seen))
         return seen
 
     def snapshot(self):
@@ -250,6 +256,7 @@ class FaultDispatch(Dispatch):
                 "stage_progress": dict(self.work), "completed": sorted(self.completed),
                 "released": sorted(self.released), "active": sorted(self.active.keys() - self.unloaded.keys()),
                 "service_started_s": running, "locked_operations": committed,
+                "locked_tracks": {cid: [dict(row) for row in track] for cid, track in self.paths.items()},
                 "occupancy": [dict(row) for holds in self.book.values() for row in holds],
                 "claims": dict(self.claims), "known_open": dict(self.known_open),
                 "known_fault_history": self.alerted,

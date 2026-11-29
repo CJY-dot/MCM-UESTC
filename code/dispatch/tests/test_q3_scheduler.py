@@ -95,6 +95,17 @@ class Q3SchedulerTests(unittest.TestCase):
             a, b = (item["dispatch"][key] for item in (early, late))
             self.assertEqual([row for row in a if row[tick] < 950], [row for row in b if row[tick] < 950])
 
+    def test_impact_closure_expands_through_two_shared_resources(self):
+        case = deepcopy(self.case)
+        case["tasks"] = [case["tasks"][0] | {"id": key, "origin": start, "destination": end,
+                                             "plan_target_s": 1000, "previous_bof": None}
+                         for key, start, end in (("direct", "BOF_B", "LF1"), ("intermediate", "LF1", "CC3"),
+                                                 ("second_level", "CC3", "SLAG:2#"))]
+        appointments = {"intermediate": {"time_s": 200, "drop_s": 400},
+                        "second_level": {"time_s": 500, "drop_s": 900}}
+        engine = FaultDispatch(case, self.profile, self.tape, self.forecasts, (), "B", appointments, ROLLING)
+        self.assertEqual(engine.closure("root_delay", "direct"), {"direct", "intermediate", "second_level"})
+
     def test_time_and_target_gate_validation(self):
         with self.assertRaises(ValueError):
             Fault("bad", "root_delay", "B:refine", 650, 900, 600, 900)

@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from q2_a2_synthetic import case_and_profile, tape_and_forecast
 from q2_scheduler import Dispatch
-from q3_audit import audit_dispatch, gate_intervals, replay_case
+from q3_audit import audit_dispatch, classify_case, gate_intervals, replay_case
 from q3_scheduler import Fault, reference_plan, run_q3
 
 ROLLING = {"lookahead_s": 1800, "expanded_lookahead_s": 3600, "max_alternatives": 4, "max_steps": 5}
@@ -52,6 +52,17 @@ class AuditTests(unittest.TestCase):
         with self.subTest("clear announcement silently dropped"):
             with self.assertRaisesRegex(ValueError, "missing, duplicate or out-of-order"):
                 replay(run["fault_log"][:-1])
+        for field, forged in (("claims", {"refine/LF1": 99}), ("locked_operations", {}),
+                              ("stage_progress", {"A:return": "running"})):
+            with self.subTest(field=field):
+                corrupted = deepcopy(run["fault_log"])
+                corrupted[0]["after"][field] = forged
+                with self.assertRaisesRegex(ValueError, "snapshot"):
+                    replay(corrupted)
+        corrupted = deepcopy(run["fault_log"])
+        corrupted[0]["after"]["cranes"]["3#450"]["gear"] = "invalid"
+        with self.assertRaisesRegex(ValueError, "path or crane phase"):
+            replay(corrupted)
 
     def test_touching_root_gates_and_missing_clear_censor_recovery(self):
         case, profile = case_and_profile("S2")
@@ -81,6 +92,21 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(hard["classification"], "physically_infeasible")
         self.assertEqual(hard["certificates"][0]["deadline_type"], "hard_delivery")
         self.assertIsNone(hard["recovery"]["at_s"])
+
+    def test_strict_or_late_witness_needs_window_targets_and_recovered_handoffs(self):
+        fault = [Fault("x", "root_delay", "affected", 2, 4, 2, 4)]
+        changes = {"count": 0}
+        required = {"affected", "unfinished_required"}
+        result = {"horizon_s": 20, "tasks": [
+            {"task_id": "elsewhere", "required_in_ef_scope": True, "plan_target_s": 5, "drop_complete_s": 10},
+            {"task_id": "affected", "required_in_ef_scope": True, "plan_target_s": 10, "drop_complete_s": 9},
+            {"task_id": "unfinished_required", "required_in_ef_scope": True, "plan_target_s": None,
+             "drop_complete_s": 10},
+        ]}
+        self.assertEqual(classify_case(fault, result, required, [], changes, {"at_s": 15}), "search_undetermined")
+        result["tasks"][1]["drop_complete_s"] = 11
+        self.assertEqual(classify_case(fault, result, required, [{"deadline_type": "plan_delivery"}],
+                                       changes, {"at_s": None}), "search_undetermined")
 
 
 if __name__ == "__main__":
