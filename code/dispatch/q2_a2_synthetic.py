@@ -6,6 +6,7 @@ import argparse
 from collections import Counter
 import gzip
 import json
+from math import isfinite
 from pathlib import Path
 from random import Random
 import sys
@@ -29,6 +30,23 @@ DONORS = {"A:return": (60, 80, 100), "B:cast": (300, 750, 1200)}
 OUTCOMES = ("completed_ef", "delivered_ef", "on_time", "late_count",
             "unserved_targets", "late_total_s", "late_max_s", "min_gap",
             "empty_run_s", "loaded_run_s")
+ARCHIVE_SCALARS = OUTCOMES + (
+    "target_ef", "plan_targets", "completion_rate", "on_time_rate", "unfinished_rate",
+    "censored_wait_count", "empty_wait_s", "handling_s", "braking_s",
+    "hot_ladle_window_exposure_s", "hard_violations",
+)
+RESULT_ROWS = {
+    "tasks": "task_id scope source_admission required_in_ef_scope status reasons wait_censored_s "
+             "plan_target_s crane_id drop_complete_s",
+    "events": "event_id event_type heat_id ladle_id task_id time_s visible_at_s",
+    "trajectories": "a crane_id gear ladle_id load_state mode t0_s t1_s task_id v0 v1 x0 x1",
+    "occupancy": "demand end_event_id end_s ladle_id resource_id retained_at_horizon role "
+                 "start_event_id start_s task_id",
+    "decisions": "candidates chosen_crane_id chosen_task_id now_s strategy",
+}
+CANDIDATE_TIMES = ("arrival_s", "buffer_s", "drop_s", "drop_start_s", "lift_s", "parking_end_s",
+                   "parking_position_m", "pickup_s", "released_s", "reserved_at_s")
+DELIVERED_TIMES = {*CANDIDATE_TIMES, "delivered_s", "pickup_start_s"}
 PAIRS = (("fcfs", "tight_margin"), ("fcfs", "quantile_buffer"),
          ("tight_margin", "quantile_buffer"))
 CRITERIA = ("completed_ef", "on_time", "unserved_targets", "late_total_s")
@@ -117,10 +135,11 @@ def verify(case, settings, result, tape):
                  for c in profile["initial_state_layouts"][profile["initial_layout"]]}
     paths = {cid: [seg for seg in result["trajectories"] if seg["crane_id"] == cid]
              for cid in positions}
-    validate_motion(profile, paths, initial_positions=positions, horizon_s=case["horizon_s"])
+    clearance = validate_motion(profile, paths, initial_positions=positions, horizon_s=case["horizon_s"])
     issues = audit_motion(result, settings, case)["issues"] + audit_events(result, settings, case, tape)["issues"]
     if issues:
         raise ValueError(f"Synthetic run violates hard checks: {issues[:4]}")
+    return clearance
 
 
 def executed(result):
@@ -229,25 +248,82 @@ def configuration(configs):
             "scenarios": configs, "lexicographic_metrics": CRITERIA}
 
 
+def unique_json_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate synthetic archive JSON key: {key!r}.")
+        result[key] = value
+    return result
+
+
+def finite_number(value):
+    return type(value) in (int, float) and isfinite(value)
+
+
+def finite_json_float(value):
+    number = float(value)
+    if not isfinite(number):
+        raise ValueError(f"Non-finite synthetic archive number: {value}.")
+    return number
+
+
+def read_archive_json(payload):
+    return json.loads(payload, object_pairs_hook=unique_json_keys,
+                      parse_float=finite_json_float, parse_constant=finite_json_float)
+
+
 def detail_from_archive(archive, configs):
-    """Use emitted trajectories for the detailed timing and continuity tables."""
+    """Require both frozen formal groups when accepting an existing archive."""
+    if set(configs) != SCENARIOS.keys():
+        raise ValueError("Formal synthetic verification requires both S1 and S2.")
+    saved = read_archive_json((archive / "configuration.json").read_text(encoding="utf-8-sig"))
+    if digest(saved) != digest(configuration(configs)):
+        raise ValueError("Existing synthetic archive was generated under another configuration.")
+    return summarize_details(archive, configs, SCENARIOS)
+
+
+def summarize_details(archive, configs, started):
+    """Use emitted trajectories from the formal groups known to have started."""
+    expected_files = {f"{scenario}_main.jsonl.gz" for scenario in started}
+    actual_files = {path.name for path in archive.glob("*_main.jsonl.gz") if path.is_file()}
+    if actual_files != expected_files:
+        raise ValueError(f"Wrong formal synthetic files: missing {sorted(expected_files - actual_files)}, "
+                         f"extra {sorted(actual_files - expected_files)}.")
+    expected_ids = set(range(PILOT_REPLICATES, PILOT_REPLICATES + MAIN_REPLICATES))
     report = {}
     for scenario, (case, profile) in configs.items():
-        source = archive / f"{scenario}_main.jsonl.gz"
-        if not source.exists():
+        if scenario not in started:
             continue
-        settings = {"profile": profile}
+        source = archive / f"{scenario}_main.jsonl.gz"
+        settings = {"profile": profile, "settings": {"strict": False}}
+        seen = set()
         car = {p: {} for p in STRATEGIES}
         wait = {p: {} for p in STRATEGIES}
         gaps = {p: [] for p in STRATEGIES}
         samples = []
         with gzip.open(source, "rt", encoding="utf-8") as stream:
-            for line in stream:
-                row = json.loads(line)
-                expected, _ = tape_and_forecast(case, row["replicate_id"])
-                if row["tape"] != expected or row["tape_sha256"] != digest(expected):
-                    raise ValueError("The synthetic donor tape no longer matches this configuration.")
-                runs = row["results"]
+            for line_no, line in enumerate(stream, 1):
+                try:
+                    row = read_archive_json(line)
+                    if not isinstance(row, dict) or set(row) != {"replicate_id", "tape", "tape_sha256", "results"}:
+                        raise ValueError("Incomplete or unexpected synthetic record fields.")
+                    replicate = row["replicate_id"]
+                    if type(replicate) is not int or replicate not in expected_ids or replicate in seen:
+                        raise ValueError(f"Invalid or duplicate formal replicate ID: {replicate!r}.")
+                    seen.add(replicate)
+                    expected, _ = tape_and_forecast(case, replicate)
+                    expected_sha = digest(expected)
+                    if digest(row["tape"]) != expected_sha or row["tape_sha256"] != expected_sha:
+                        raise ValueError("The synthetic donor tape no longer matches this configuration.")
+                    runs = row["results"]
+                    if not isinstance(runs, dict) or set(runs) != set(STRATEGIES):
+                        raise ValueError("Synthetic results must contain exactly the three frozen strategies.")
+                    for policy, result in runs.items():
+                        check_detail_result(policy, result, case, settings, expected)
+                    check_shared_candidates(runs)
+                except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                    raise ValueError(f"{source.name} line {line_no}: {exc}") from exc
                 common = set.intersection(*({t["task_id"] for t in r["tasks"] if t["status"] == "completed"}
                                             for r in runs.values()))
                 sample = {}
@@ -266,8 +342,8 @@ def detail_from_archive(archive, configs):
                     gaps[policy].extend(casting_gaps(case, r))
                     sample[policy] = record
                 samples.append(sample)
-        if len(samples) != MAIN_REPLICATES:
-            raise ValueError("The synthetic main archive is incomplete.")
+        if seen != expected_ids:
+            raise ValueError(f"{source.name} is missing formal replicate IDs: {sorted(expected_ids - seen)}.")
         scalar_policy, paired = summarize(samples)
         report[scenario] = {"replicates": len(samples), "scalar_policy": scalar_policy, "policy": {
             p: {"vehicle_seconds": {k: distribution(v) for k, v in car[p].items()},
@@ -277,14 +353,104 @@ def detail_from_archive(archive, configs):
     return report
 
 
+def check_detail_result(policy, result, case, settings, tape):
+    fields = {"schema", "strategy", "witness_mode", "unit", "horizon_s", "gap", "metrics", *RESULT_ROWS}
+    if (not isinstance(result, dict) or set(result) != fields
+            or result["schema"] != "mcm-uestc.q2-dispatch-result/1" or result["strategy"] != policy
+            or not isinstance(result["gap"], dict)):
+        raise ValueError(f"Malformed synthetic strategy result: {policy}.")
+    for table, columns in RESULT_ROWS.items():
+        rows = result[table]
+        required = set(columns.split())
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not required <= row.keys()
+                                             for row in rows):
+            raise ValueError(f"Incomplete or malformed synthetic {table}: {policy}.")
+    check_task_rows(result["tasks"], policy)
+    if any(not finite_number(row[key]) for row in result["events"] for key in ("time_s", "visible_at_s")):
+        raise ValueError(f"Malformed synthetic event time: {policy}.")
+    if any(type(row["demand"]) is not int or row["demand"] != 1
+           or type(row["retained_at_horizon"]) is not bool or not finite_number(row["start_s"])
+           or (row["end_s"] is not None and not finite_number(row["end_s"])) for row in result["occupancy"]):
+        raise ValueError(f"Malformed synthetic occupancy record: {policy}.")
+    for decision in result["decisions"]:
+        candidates = decision["candidates"]
+        required = {"task_id", "crane_id", "margin_s", *CANDIDATE_TIMES}
+        if not finite_number(decision["now_s"]) or not isinstance(candidates, list) or any(
+            not isinstance(option, dict) or set(option) != required
+            or any(not finite_number(option[key]) for key in CANDIDATE_TIMES)
+            or (option["margin_s"] is not None and not finite_number(option["margin_s"]))
+            for option in candidates
+        ):
+            raise ValueError(f"Incomplete or malformed synthetic candidates: {policy}.")
+    metrics = result["metrics"]
+    if not isinstance(metrics, dict) or set(metrics) != {*ARCHIVE_SCALARS, "waiting_s"}:
+        raise ValueError(f"Incomplete or invalid synthetic outcome metrics: {policy}.")
+    waiting = metrics["waiting_s"]
+    if (not isinstance(waiting, dict) or set(waiting) != {"pickup", "path", "drop", "seat"}
+            or any(not finite_number(value) for value in (*[metrics[key] for key in ARCHIVE_SCALARS],
+                                                          *waiting.values()))
+            or metrics["hard_violations"] != 0):
+        raise ValueError(f"Incomplete or invalid synthetic outcome metrics: {policy}.")
+    clearance = verify(case, settings, result, tape)
+    gap = result["gap"]
+    if (gap != clearance or gap["ok"] is not True
+            or any(not finite_number(gap[key]) for key in ("min_gap", "time_s", "threshold", "margin"))
+            or metrics["min_gap"] != clearance["min_gap"]):
+        raise ValueError(f"Invalid synthetic clearance result: {policy}.")
+
+
+def check_task_rows(tasks, policy):
+    base = set(RESULT_ROWS["tasks"].split())
+    for task in tasks:
+        reasons = task["reasons"]
+        if not isinstance(reasons, list) or any(not isinstance(reason, str) for reason in reasons):
+            raise ValueError(f"Malformed synthetic task reasons: {policy}.")
+        if type(task["required_in_ef_scope"]) is not bool:
+            raise ValueError(f"Malformed synthetic task scope flag: {policy}.")
+        if any(task[key] is not None and not finite_number(task[key])
+               for key in ("plan_target_s", "drop_complete_s", "wait_censored_s")):
+            raise ValueError(f"Malformed synthetic task time: {policy}.")
+        if task["drop_complete_s"] is None:
+            if set(task) != base or task["crane_id"] is not None:
+                raise ValueError(f"Malformed synthetic undelivered task: {policy}.")
+            continue
+        required = base | DELIVERED_TIMES | {"source", "receiver", "margin_s"}
+        service = task.keys() & {"service_start_s", "service_end_s"}
+        if (set(task) != required | service
+                or any(not isinstance(task[key], str) for key in ("source", "receiver", "crane_id"))
+                or any(not finite_number(task[key]) for key in DELIVERED_TIMES | service)
+                or (task["margin_s"] is not None and not finite_number(task["margin_s"]))
+                or task["delivered_s"] != task["drop_complete_s"]):
+            raise ValueError(f"Incomplete or malformed synthetic delivered task: {policy}.")
+
+
+def check_shared_candidates(runs):
+    # A common tape and dispatch prefix imply the same feasible option inventory
+    # before another policy-dependent choice can change the state.
+    snapshots = {}
+    for run in runs.values():
+        prefix = ()
+        for decision in run["decisions"]:
+            options = {(item["task_id"], item["crane_id"]): item for item in decision["candidates"]}
+            snapshot = (decision["now_s"], options)
+            if snapshots.setdefault(prefix, snapshot) != snapshot:
+                raise ValueError("Synthetic strategies disagree on candidates at a shared dispatch prefix.")
+            prefix += ((decision["chosen_task_id"], decision["chosen_crane_id"]),)
+        if snapshots.setdefault(prefix, None) is not None:
+            raise ValueError("Synthetic strategies disagree on termination at a shared dispatch prefix.")
+
+
 def run(args):
     configs = {s: case_and_profile(s) for s in SCENARIOS}
-    if args.detail_from and digest(read_json(args.detail_from / "configuration.json")) != digest(configuration(configs)):
-        raise ValueError("Existing synthetic archive was generated under another configuration.")
     out = protected_output(args.output)
     private_root = (Path(__file__).resolve().parents[2] / "local/stage03_a_q2_a2").resolve()
     if private_root not in out.parents:
         raise ValueError("Choose an output below local/stage03_a_q2_a2/.")
+    if args.detail_from:
+        detail = detail_from_archive(args.detail_from, configs)
+        out.mkdir(parents=True, exist_ok=False)
+        write(out / "detail.json", detail)
+        return
     out.mkdir(parents=True, exist_ok=False)
     if args.sensitivity_only:
         case, _ = configs["S1"]
@@ -301,9 +467,6 @@ def run(args):
             print(f"{level}: different choices {experiment_result['differing_decisions']}/{PILOT_REPLICATES}")
         write(out / "summary.json", summary)
         return
-    if args.detail_from:
-        write(out / "detail.json", detail_from_archive(args.detail_from, configs))
-        return
     write(out / "configuration.json", configuration(configs))
     summaries = {}
     for scenario, (case, profile) in configs.items():
@@ -317,7 +480,8 @@ def run(args):
               + (f", main {main['differing_decisions']}/{main['replicates']}" if main else ""))
     write(out / "summary.json", summaries)
     if not args.pilot_only:
-        write(out / "detail.json", detail_from_archive(out, configs))
+        started = {scenario for scenario, values in summaries.items() if values["main"] is not None}
+        write(out / "detail.json", summarize_details(out, configs, started))
 
 
 def main():
