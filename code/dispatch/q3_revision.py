@@ -56,7 +56,7 @@ class RevisedDispatch(FaultDispatch):
         super().__init__(*args, **kwargs)
         self.paused = {}
         self.interruptions = []
-        self.crane_clearances = set()
+        self.confirmed_faults = set()
 
     def closed_to_handling(self, receiver):
         return self.closed("seat_gate", receiver) or ("seat_gate", receiver) in self.known_open.values()
@@ -84,8 +84,12 @@ class RevisedDispatch(FaultDispatch):
 
     def fault_boundary(self, phase, fault):
         super().fault_boundary(phase, fault)
-        if phase == "clear" and fault.kind == "crane_outage":
-            self.crane_clearances.add(fault.fault_id)
+        if phase == "clear":
+            self.confirmed_faults.add(fault.fault_id)
+        if phase == "physical_begin" and fault.kind == "seat_gate":
+            for pause in self.paused.values():
+                if pause["kind"] == "seat_gate" and pause["cause"] == fault.target:
+                    pause["require_clearance"].append(fault.fault_id)
         if phase != "physical_begin" or fault.kind != "crane_outage":
             return
         crane = fault.target
@@ -140,6 +144,11 @@ class RevisedDispatch(FaultDispatch):
         self.queue[:] = [entry for entry in self.queue if not (entry[3] == tid and entry[2] in canceled)]
         heapify(self.queue)
         self.paths[crane] = replacement
+        if kind == "seat_gate":
+            blockers = [key for key in self.physical_open.keys() | self.known_open.keys()
+                        if (self.physical_open.get(key) or self.known_open.get(key)) == ("seat_gate", cause)]
+        else:
+            blockers = [cause]
         incident = {
             "kind": kind, "cause": cause, "at_s": self.now, "crane": crane, "task_id": tid,
             "x_m": x, "v_m_s": speed, "reaction_s": reaction, "stop_s": stop_time, "stop_x_m": stop_x,
@@ -147,6 +156,7 @@ class RevisedDispatch(FaultDispatch):
             "resume_s": None, "original": action.copy(), "executed_prefix": _prefix(path, self.now, x, speed),
             "other_locked_tracks": {cid: track[:] for cid, track in self.paths.items() if cid != crane},
             "withdrawn": sorted(canceled | ({"drop_start"} if kind == "seat_gate" else set())),
+            "require_clearance": sorted(blockers),
         }
         self.paused[crane] = incident
         self.interruptions.append(incident)
@@ -169,7 +179,7 @@ class RevisedDispatch(FaultDispatch):
             return
         # Even when a repair occurs physically, only its own clearance message
         # can reauthorize a crane. Its future clock stays in the event queue.
-        if pause["kind"] == "crane_outage" and pause["cause"] not in self.crane_clearances:
+        if set(pause["require_clearance"]) - self.confirmed_faults:
             return
         holder = self.holders.get(task["ladle"])
         carrying = pause["load"] != "no_load"

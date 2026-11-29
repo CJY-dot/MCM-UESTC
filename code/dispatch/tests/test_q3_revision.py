@@ -77,6 +77,13 @@ class RevisionTests(unittest.TestCase):
         out = self.run_case(seat_fault(1007.25, 1100., 1020., 1130.))
         self.assertEqual(event(out["dispatch"], "A:cast/drop_start")["time_s"], 1130.)
 
+    def test_physical_reopen_before_notice_does_not_release_a_blocked_drop(self):
+        late_notice = seat_fault(950., 1040., 1080., 1120.)
+        out = self.run_case(late_notice)
+        trace = out["dispatch"]
+        self.assertEqual(holder_at(trace["events"], "A", 1050.), "3#450")
+        self.assertEqual(event(trace, "A:cast/drop_start")["time_s"], 1120.)
+
     def test_motion_faults_keep_empty_source_and_loaded_carrier(self):
         for fault, holder, stop in ((crane_fault(180., 260., 210., 280.), "bof/BOF_B", 205.),
                                     (crane_fault(), "3#450", 325.)):

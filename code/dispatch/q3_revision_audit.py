@@ -100,10 +100,17 @@ def audit_interlocks(case, profile, result, faults, incident_log):
                 x1, v1 = track_state(track, at + reaction)
                 if not close(x1, x + reaction * v) or not close(v1, v):
                     raise ValueError("Reaction state is inconsistent with the declared stop.")
-        elif not any(gate.target == interruption["cause"] and in_interval(
-            at, ((gate.start_s, gate.end_s), (gate.notice_s, gate.clear_s))
-        ) for gate in seat_faults):
-            raise ValueError("An interrupted drop lacks a corresponding seat interlock.")
+            if interruption["require_clearance"] != [fault.fault_id]:
+                raise ValueError("Crane interlock lost its required clearance.")
+        else:
+            cause = interruption["cause"]
+            initial = {g.fault_id for g in seat_faults if g.target == cause
+                       and in_interval(at, ((g.start_s, g.end_s), (g.notice_s, g.clear_s)))}
+            overlapped = {g.fault_id for g in seat_faults if g.target == cause and at < g.start_s <= until}
+            expected = initial | overlapped
+            if (not initial or set(interruption["require_clearance"]) != expected or resume is not None
+                    and any(fault_by_id[key].clear_s > resume for key in expected)):
+                raise ValueError("An interrupted drop lacks a required seat clearance.")
         actual_stop = track_state(track, stop)
         if not close(actual_stop[0], stop_x) or not close(actual_stop[1], 0.):
             raise ValueError("Fault car did not reach the declared stationary state.")
