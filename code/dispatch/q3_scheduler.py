@@ -66,6 +66,7 @@ def commitment_log(dispatch, options, chosen):
         "candidates": visible_options,
     })
     dispatch.commit(chosen)
+    dispatch.commitment_locks.append({cid: len(track) for cid, track in dispatch.paths.items()})
 
 
 def same_appointment(option, plan, now):
@@ -168,6 +169,7 @@ class FaultDispatch(Dispatch):
         self.physical_open, self.known_open = {}, {}
         self.impact, self.actual_impact = set(), set()
         self.fault_log, self.decision_modes, self.blocked_checks = [], Counter(), Counter()
+        self.commitment_locks = []
         self.alerted = False
         self.timeline = sorted(
             (time, order, f.fault_id, phase, f)
@@ -378,7 +380,9 @@ def run_q3(case, profile, tape, forecasts, faults, policy, rolling, *, plan=None
         plan = reference_plan(case, profile, forecasts)
     world = FaultDispatch(case, profile, tape, forecasts, faults, policy, plan, rolling)
     result = world.run()
-    verification = audit_dispatch(case, profile, tape, faults, plan, result, world.fault_log, world.actual_impact)
+    verification = audit_dispatch(case, profile, tape, faults, plan, result, world.fault_log,
+                                  world.actual_impact, world.commitment_locks)
     verification["audit"].update(decision_modes=dict(world.decision_modes), blocked_checks=dict(world.blocked_checks))
     return {"dispatch": result, "fault_log": world.fault_log, "affected_keys": sorted(world.actual_impact),
+            "commitment_locks": world.commitment_locks,
             "policy": policy, **verification}

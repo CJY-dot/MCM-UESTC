@@ -184,6 +184,12 @@ def loaded_outage(profile, initial, nominal, crane, load, outage, horizon, *, fo
         "prefix_frozen_segments": len(preserved), "unchanged_neighbor_cranes": [c for c in order if c != crane],
         "nominal_holder": crane, "events": log, "paths": None, "trajectory_verified": False,
     }
+    dependent = sorted(cid for cid in order if cid != crane and any(
+        row["ladle_id"] == load.ladle_id and row["t1_s"] > at for row in tracks[cid]
+    ))
+    if dependent:
+        return record | {"status": "search_unresolved", "dependent_cranes": dependent,
+                         "reason": "downstream_same_ladle_reservation_requires_joint_repair"}
     if t_stop > horizon or outage.brake_m_s2 > motion["deceleration_m_s2"] + EPS:
         return record | {"status": "search_unresolved", "reason": "stop_not_witnessed_within_authorized_limits"}
 

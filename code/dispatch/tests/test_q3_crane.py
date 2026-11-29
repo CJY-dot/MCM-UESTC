@@ -7,7 +7,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from q2_motion import plan_move, state_at, validate_motion
+from q2_motion import hold_segment, plan_move, state_at, validate_motion
 from q3_crane import Load, Outage, _profile, barrier_certificate, controlled_witnesses, loaded_outage
 
 
@@ -145,6 +145,23 @@ class LoadedOutageTests(unittest.TestCase):
         post = next(row for row in report["paths"]["C2"] if row["t0_s"] == 17.)
         self.assertEqual((post["mode"], post["load_state"], post["ladle_id"]), ("yield", "no_load", None))
         self.assertEqual(post["gear"], "creep")
+
+    def test_downstream_neighbor_cannot_pick_the_same_ladle_during_outage(self):
+        self.profile["parking_positions_m"] = [10., 38.]
+        row = next(crane for crane in self.profile["crane_catalog"] if crane["crane_id"] == "C3")
+        row.update(dispatch_candidate=True, capacity_t=450)
+        arrival = self.nominal["C2"][-1]["t1_s"]
+        self.nominal["C2"] += plan_move(self.profile, 26., 10., arrival, gear="creep",
+                                        crane_id="C2", mode="yield")
+        self.nominal["C3"] = [hold_segment(0., 15., 35., crane_id="C3")]
+        self.nominal["C3"] += plan_move(self.profile, 35., 26., 15., crane_id="C3", task_id="SYN-T2")
+        pickup = self.nominal["C3"][-1]["t1_s"]
+        self.nominal["C3"] += plan_move(self.profile, 26., 38., pickup, "loaded", crane_id="C3",
+                                        task_id="SYN-T2", ladle_id=self.load.ladle_id)
+        report = self.run_outage(outage=replace(self.outage, confirmation_s=None), horizon=45.)
+        self.assertEqual(report["dependent_cranes"], ["C3"])
+        self.assertFalse(report["trajectory_verified"])
+        self.assertIsNone(report["paths"])
 
 
 if __name__ == "__main__":

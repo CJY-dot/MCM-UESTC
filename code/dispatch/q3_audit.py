@@ -62,7 +62,7 @@ def check_fault_timeline(faults, log, horizon):
         raise ValueError("Q3 fault timeline has missing, duplicate or out-of-order phases.")
 
 
-def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_boundary):
+def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_boundary, locks):
     if (not isclose(snapshot["now_s"], at, rel_tol=0, abs_tol=EPS)
             or {key: tuple(value) for key, value in snapshot["known_open"].items()} != known
             or snapshot["known_fault_history"] is not announced):
@@ -122,6 +122,9 @@ def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_
     locked = snapshot.get("locked_tracks")
     if not isinstance(locked, dict) or set(snapshot["cranes"]) != tracks.keys() or set(locked) != tracks.keys():
         raise ValueError("Q3 snapshot omits an occupied crane.")
+    expected_lengths = locks[commitment_count - 1] if commitment_count else dict.fromkeys(tracks, 0)
+    if {cid: len(rows) for cid, rows in locked.items()} != expected_lengths:
+        raise ValueError("Q3 snapshot locks paths outside its commitment prefix.")
     for cid, record in snapshot["cranes"].items():
         track = tracks[cid]
         segment = next((row for row in track if row["t0_s"] <= at < row["t1_s"]), track[-1])
@@ -135,6 +138,7 @@ def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_
                 or record["held_ladle_id"] != held or record["track_presence"] is not True):
             raise ValueError(f"Q3 snapshot invents motion or loses the held ladle: {cid!r}")
         if (past != track[:len(past)] or snapshot["locked_until_s"][cid] != stop
+                or not isclose(record["a"], current.get("a", 0.), rel_tol=0, abs_tol=EPS)
                 or record["gear"] != current.get("gear") or record["phase"] != current.get("mode")
                 or record["task_id"] != current.get("task_id")
                 or record["load_state"] != current.get("load_state", "no_load")):
@@ -144,11 +148,51 @@ def replay_snapshot(snapshot, at, case, result, tracks, known, announced, after_
             raise ValueError("Q3 snapshot omits a committed crane's parking suffix.")
 
 
-def check_snapshots(case, result, log):
+def check_committed_paths(result, tracks, locks):
+    """Tie each locked segment to an accepted commitment rather than a future path."""
+    decisions = result["decisions"]
+    if len(locks) != len(decisions):
+        raise ValueError("Q3 trajectory lock records do not match the commitments.")
+    previous = dict.fromkeys(tracks, 0)
+    for decision, lengths in zip(decisions, locks, strict=True):
+        at, actor = decision["now_s"], decision["chosen_crane_id"]
+        chosen = next(row for row in decision["candidates"]
+                      if (row["task_id"], row["crane_id"]) == (decision["chosen_task_id"], actor))
+        if (set(lengths) != tracks.keys()
+                or any(type(n) is not int or not previous[cid] <= n <= len(tracks[cid])
+                       for cid, n in lengths.items())):
+            raise ValueError("Invalid Q3 lock lengths for a commitment.")
+        for cid, track in tracks.items():
+            added = track[previous[cid]:lengths[cid]]
+            if not added:
+                if cid == actor and abs(chosen["parking_end_s"] - at) > EPS:
+                    raise ValueError("Q3 commitment is missing the actor's parking segment.")
+                continue
+            # Q2 may materialize a stationary connector from the previous
+            # reservation to this commitment's first newly scheduled move.
+            start = added[0]
+            if start["mode"] == "idle" and start["t0_s"] < at - EPS:
+                if start["t1_s"] < at - EPS or len(added) == 1:
+                    raise ValueError("Q3 commitment has a misplaced idle connector.")
+                added = added[1:]
+            if (added[0]["t0_s"] < at - EPS
+                    or (cid == actor and abs(added[-1]["t1_s"] - chosen["parking_end_s"]) > EPS)
+                    or (cid != actor and (added[-1]["t1_s"] > chosen["pickup_s"] + EPS
+                          or any(seg["mode"] != "yield" or seg["load_state"] != "no_load" for seg in added)))):
+                raise ValueError("Q3 locked path is inconsistent with its accepted commitment.")
+        previous = lengths
+    for cid, track in tracks.items():
+        tail = track[previous[cid]:]
+        if len(tail) > 1 or any(seg["mode"] not in {"idle", "parked"} for seg in tail):
+            raise ValueError("Q3 trajectory contains unassigned motion after its last commitment.")
+
+
+def check_snapshots(case, result, log, locks):
     """Independently replay the prefix and forbid process faults from editing locked moves."""
     tracks = defaultdict(list)
     for segment in result["trajectories"]:
         tracks[segment["crane_id"]].append(segment)
+    check_committed_paths(result, tracks, locks)
     known = {}
     announced = False
     batches = 0
@@ -162,14 +206,14 @@ def check_snapshots(case, result, log):
                 or before["locked_tracks"] != after["locked_tracks"]
                 or before["event_count"] > after["event_count"]):
             raise ValueError("Q3 fault batch changes an already locked motion or physical prefix.")
-        replay_snapshot(before, at, case, result, tracks, known, announced, False)
+        replay_snapshot(before, at, case, result, tracks, known, announced, False, locks)
         for entry in entries:
             if entry["phase"] == "notice":
                 known[entry["fault_id"]] = entry["kind"], entry["target"]
                 announced = True
             elif entry["phase"] == "clear":
                 known.pop(entry["fault_id"], None)
-        replay_snapshot(after, at, case, result, tracks, known, announced, True)
+        replay_snapshot(after, at, case, result, tracks, known, announced, True, locks)
         batches += 1
     return batches
 
@@ -380,7 +424,7 @@ def classify_case(faults, result, required, certificates, changes, recovery):
     return "search_undetermined"
 
 
-def audit_dispatch(case, profile, tape, faults, plan, result, fault_log, affected):
+def audit_dispatch(case, profile, tape, faults, plan, result, fault_log, affected, locks):
     """Reject a hard replay violation and summarize conditional evidence at the cutoff."""
     intervals = gate_intervals(faults)
     check_fault_timeline(faults, fault_log, case["horizon_s"])
@@ -392,7 +436,7 @@ def audit_dispatch(case, profile, tape, faults, plan, result, fault_log, affecte
     issues = Counter(issue["code"] for issue in event["issues"] + motion["issues"])
     if issues or not motion["full_track_coverage"]:
         raise ValueError(f"Q3 hard replay checks failed: {dict(issues)!r}")
-    batches = check_snapshots(case, result, fault_log)
+    batches = check_snapshots(case, result, fault_log, locks)
     changes = plan_changes(plan, result)
     admitted = admitted_tasks(case, profile)
     recovery, required = recovery_measure(result, faults, fault_log, set(affected), admitted)

@@ -37,7 +37,7 @@ class AuditTests(unittest.TestCase):
 
         def replay(log):
             return audit_dispatch(case, profile, tape, [fault], plan, run["dispatch"],
-                                  log, run["affected_keys"])
+                                  log, run["affected_keys"], run["commitment_locks"])
 
         with self.subTest("position jumps at the failure cut"):
             corrupted = deepcopy(run["fault_log"])
@@ -63,6 +63,29 @@ class AuditTests(unittest.TestCase):
         corrupted[0]["after"]["cranes"]["3#450"]["gear"] = "invalid"
         with self.assertRaisesRegex(ValueError, "path or crane phase"):
             replay(corrupted)
+        corrupted = deepcopy(run["fault_log"])
+        corrupted[0]["after"]["cranes"]["3#450"]["a"] = 999
+        with self.assertRaisesRegex(ValueError, "path or crane phase"):
+            replay(corrupted)
+
+    def test_zero_commitment_snapshot_cannot_claim_real_future_tracks(self):
+        case, profile = case_and_profile("S2")
+        tape, forecasts = tape_and_forecast(case, 40)
+        plan = reference_plan(case, profile, forecasts)
+        fault = Fault("g", "service_gate", "LF1", 10, 11, 10, 11)
+        run = run_q3(case, profile, tape, forecasts, [fault], "C", ROLLING, plan=plan)
+        log = deepcopy(run["fault_log"])
+        early = next(segment for segment in run["dispatch"]["trajectories"]
+                     if segment["crane_id"] == "3#450")
+        for entry in log:
+            if entry["at_s"] == 10:
+                for snap in (entry["before"], entry["after"]):
+                    self.assertEqual(snap["commitment_count"], 0)
+                    snap["locked_tracks"]["3#450"] = [early]
+                    snap["locked_until_s"]["3#450"] = early["t1_s"]
+        with self.assertRaisesRegex(ValueError, "outside its commitment prefix"):
+            audit_dispatch(case, profile, tape, [fault], plan, run["dispatch"], log,
+                           run["affected_keys"], run["commitment_locks"])
 
     def test_touching_root_gates_and_missing_clear_censor_recovery(self):
         case, profile = case_and_profile("S2")
