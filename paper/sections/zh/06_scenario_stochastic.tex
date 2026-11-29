@@ -1,13 +1,94 @@
-\section{场景二：随机工序时间与行车动力学}
+\section{问题二：随机工序时间下的动态调度}
 
-\subsection{随机工序时间建模}
-【正文占位：样本账本、分区留出与随机历时模型。】
+\subsection{工序随机时间建模}
+固定工序时间可以给出一张计划表，但不能描述提前完工或意外延迟。两项计划上先后就绪的任务，可能因一次短时延迟而同时争用行车。为刻画这种变化，我们在工序开始时由仿真器抽取历时，随后由工序结束和工位释放事件决定下游何时进入候选。历史端点必须与所模拟的工序一致，吊运、等待和跨工序总耗时均不充作单道工序的历时。
 
-\subsection{行车动态运动建模}
-【正文占位：加减速、档位与局部限速下的行车轨迹模板。】
+校准账本包含 \res{stage04.q2_samples} 条记录，按时间先后分为训练 \res{stage04.q2_train}、验证 \res{stage04.q2_validation}、回顾留出 \res{stage04.q2_holdout} 条，另有 \res{stage04.q2_excluded} 条因分割边界或分组信息不足剔除。三组分别有 \res{stage04.q2_fit_train}、\res{stage04.q2_fit_validation}、\res{stage04.q2_fit_holdout} 条符合历时建模口径。炉次及同机同浇次的关联块不跨组。训练段拟合分布及归一化常数，验证段选择分布，回顾留出只用于评价已选模型。
+
+若工序 $u$ 具有同义的计划历时 $\mu^{\mathrm{plan}}_{iu}$，记 $R_u$ 为训练记录中实际历时与计划历时之比。对炉次 $i$，令
+\begin{equation}
+ D_{iu}=\mu^{\mathrm{plan}}_{iu}\frac{R_u}{\mathbb{E}_{\mathrm{train},w}[R_u]},
+ \qquad \mathbb{E}[D_{iu}\mid\mu^{\mathrm{plan}}_{iu}]=\mu^{\mathrm{plan}}_{iu}.
+ \label{eq:q2-duration}
+\end{equation}
+这样保留历史相对波动，均值仍跟随每炉自己的计划。两个测试窗均采用 L0 路线。CC3 使用对应的对数正态比例模型。LF1 缺少同义计划历时，按历史处理秒数采样。借鉴连续观测成块重采样的思路 \cite{politis1994}，LF1 使用同机、同日、同浇次的相邻两炉作为固定样本块，孤立工步回退到同层经验分布。2 号翻渣使用有完整起止端点的经验分布，3 号翻渣按炉序配对或回退经验分布。上游仍使用计划锚点与条件准备时间。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.94\textwidth]{stage04_q2_calibration.pdf}
+  \caption{两窗启用工序层的分区样本量（左）及冻结模型的回顾留出累积分布函数（CDF）最大差（右）。3 号翻渣的两种方法使用同一批样本，两行计数不相加。}
+  \label{fig:stage04-q2-calibration}
+\end{figure}
+
+图~\ref{fig:stage04-q2-calibration} 同时呈现样本支持和跨时段偏差。CC3 比例模型的留出 CDF 最大差为 \res{stage04.q2_cc3_cdf_gap}，LF1 邻炉块为 \res{stage04.q2_lf1_cdf_gap}。前者有明确的计划均值锚点，但不能据此认为尾部波动已拟合充分。两项误差分别诊断各自工序，3 号翻渣的两种误差描述不同使用方式，不以留出结果重新选模。
+
+在每次重复中，炉次、工序、事件及设备标识共同确定抽样，属于同一块的工步共享一次抽取。未来抽样留在仿真器内，策略只看到已发生并公告的事件、计划和训练预测。核查的 \res{stage04.q2_event_count} 条规范化历史事件无独立公告字段，本问模拟采用发生即公告。
+
+\subsection{行车动力学建模}
+行车要从静止起步、跨区限速并在取包或落包前停稳。短距离运输可能尚未达到巡航速度就要制动。用 $x_m=\lambda x_{\mathrm{norm}}$ 换算工位、初态和轨界。名义条件取 $\lambda=4$~m/归一单位，净距门槛为 16~m。倒渣接近区 $[336,368]$~m 禁用巡航档。
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{名义条件下的档位速度和加减速上限}
+  \label{tab:motion-base}
+  \input{tables/stage04-q2_motion}
+\end{table}
+
+表~\ref{tab:motion-base} 中，无吊载、空钢包和重包依次采用较低的巡航上限。进入倒渣区时还要提前降到接近档上界。相同起终点因载荷不同可能占用轨道不同长的时间，这会改变后续车辆可用的发车时点。
+
+对长度为 $\ell$ 的轨段，设 $v_{\rm in},v_{\rm out}$ 为两端速率，$a_{\max},b_{\max}>0$ 分别为加速和制动幅值。正向加速与反向制动分别给出
+\[
+ v_{\rm out}^2\le v_{\rm in}^2+2a_{\max}\ell,\qquad
+ v_{\rm in}^2\le v_{\rm out}^2+2b_{\max}\ell .
+\]
+轨迹在限速区边界切段，再用两方向的速度上界及档位约束确定各段速度。换向前先停稳，卸载后的停车路线也随候选一并检查。
+
+相邻车在共同区间内的间距是 $g(\tau)=g_0+\Delta v\,\tau+\tfrac12\Delta a\,\tau^2$。除两端外，若 $\Delta a\ne0$，还在 $\tau^\star=-\Delta v/\Delta a$ 落入区间时检查其值。由此可识别两端都达标、内部却贴近的轨迹，静止行车同样参与检查。
 
 \subsection{调度策略设计}
-【正文占位：在随机条件下的派车与缓冲策略。】
+每种策略都先从相同的可行候选池为每项任务选择预计最早交付的行车。FCFS 按就绪时刻排序。紧余量规则比较依赖链上首个目标的时限 $d_{j(h)}$ 减去预计交付时刻 $\widehat a_h$ 和预计下游历时 $\widehat L_h$。分位缓冲规则再扣除沿途各工序正缓冲 $[Q_{u,q}-\widehat\mu_u]_+$ 的合计，名义分位为 $q=0.90$。该合计只用于排序，其值不代表路径总历时的联合分位。
+
+同一配置和重复编号的三种规则共用抽样历时，以减少输入波动对策略差的影响 \cite{glasserman1992}。对每次重复分别计算两策略间的差 $\delta_r$，以其均值和样本标准差构造区间 $\bar\delta\pm t_{0.975,n-1}s_\delta/\sqrt n$。$n$ 为完整的配对重复数。等待对照使用两策略共同完工任务，并保留各窗的未完工、缺起点和右截尾记录。
 
 \subsection{仿真结果与对比分析}
-【正文占位：策略对照、风险指标与条件适用边界的说明。】
+W01、W07 来自历史生产窗口，使用上述条件配置。两窗合计 \res{stage04.q2_groups} 组配置、\res{stage04.q2_pairs} 组配对和 \res{stage04.q2_runs} 次策略运行。缺授权服务路径的 \res{stage04.q2_undeclared_paths} 条运输腿留在确认 EF 分母中。
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{历史来源窗口的名义条件对照。运输、绑定工序完工与座包准点按各自固定分母计算。三策略各重复的结果相同。}
+  \label{tab:stage04-q2-main}
+  \input{tables/stage04-q2_main}
+\end{table}
+
+表~\ref{tab:stage04-q2-main} 显示两窗平均约完成四项绑定工序，六个座包目标中平均约一至两项准点。寻找三策略完全相同的原因时，发现归档的 \res{stage04.q2_decisions} 个成功派车决策每次只有一项任务可派。其 \res{stage04.q2_options} 个选项是任务与行车的组合，多辆车可运同一钢包仍由共用选车规则处理。对必要条件初筛保留双任务的六个时点回放后，重包均受严格时限筛出，空包提交后也无第二候选。排序差异没有机会在这些记录上改变派车。
+
+\paragraph{共享行车竞争下，准点与等待如何取舍}
+S1、S2 人为设置两项同刻就绪且只能由同一台车执行的任务。S1 观察 6,000 s，S2 用相同任务与历时带截为 3,000 s。两场景中 FCFS 按稳定键先处理空包，两种余量规则优先送座包期限较紧的重包。首次竞争时两个候选的额外缓冲均为零，两种余量规则因此选择相同。
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{S1 和 S2 的合成竞争结果。每场景 \res{stage04.q2_s1_pairs} 组正式配对，各指标以每次重复均值表示。}
+  \label{tab:stage04-q2-synth}
+  \input{tables/stage04-q2_synthetic}
+\end{table}
+
+表~\ref{tab:stage04-q2-synth} 中，S1 先送重包后，两个座包均准点，五项任务仍全部完工。调序改变了行车执行下一项任务时的位置，平均空载移动少 200 车秒。空包最初被推后，但较长的窗口允许后续任务完成，共同完工任务的累计已观察等待也从 2,206.16 s 降到 1,996.75 s。
+
+在 S2 中，两套规则都交付了五只钢包，但部分绑定工序跨出窗口。重包优先使准点仍由 1/2 增至 2/2，并提高短窗绑定完工数。有限的运力先用于临近时限的重包，会推迟其他任务的取包或交接。共同完工组的已观察等待由 1,409.00 s 增到 1,633.25 s。S1 和 S2 用相同历时带却有相反的等待结论，原因在于窗口长度及共同完工组的构成不同。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.94\textwidth]{stage04_q2_pairs.pdf}
+  \caption{同一随机抽样下三种策略的配对均值差及 95\% 区间。底纹为历史来源名义窗，S1 和 S2 为合成竞争。零宽区间显示为点。}
+  \label{fig:stage04-q2-pair}
+\end{figure}
+
+由图~\ref{fig:stage04-q2-pair} 可见，S2 余量规则比 FCFS 平均多完成 \res{stage04.q2_s2_delta} 项。95\% 配对区间为 $[\res{stage04.q2_s2_ci_low},\res{stage04.q2_s2_ci_high}]$。\res{stage04.q2_s2_win} 个重复增加了完工，另外 \res{stage04.q2_s2_tie} 个持平。分位缓冲与紧余量的点始终重合，当前配对只识别出重包优先相对 FCFS 的效果。
+
+\paragraph{等待与供钢风险}
+W01、W07 各策略分别有 \res{stage04.q2_w01_source_started}、\res{stage04.q2_w07_source_started} 项次已条件释放，至窗末仍未进入模型来源位的分别为 \res{stage04.q2_w01_source_censored}、\res{stage04.q2_w07_source_censored} 项次。完整观测中，从来源位就绪至起吊的 P90 分别为 \res{stage04.q2_w01_wait90_s} 和 \res{stage04.q2_w07_wait90_s}~s。对尚未起吊或尚未开工的任务，已知起点则保留窗末等待下界。空载等待、移动和停驻分别统计，制动计入相应移动段。
+
+同浇次供钢间隔只在相邻炉次的起止均有事件时才可直接计算。两窗的已观测完整间隔 P50 和 P90 均为 \res{stage04.q2_supply_gap_obs_p90_s}~s，但还有大量区间右截尾或缺起点。这项指标用于辨识供钢风险。实际断浇需要中间包缓冲和允许换包间隔，班次生产计划完成率则需要完整计划分母。

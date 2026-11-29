@@ -1,6 +1,6 @@
 # 论文 LaTeX 模板使用说明
 
-本目录是校赛论文的中英文双版本 LaTeX 模板。中文版 `main.tex` 是默认入口，继续兼容 Workbench；英文版 `main_en.tex` 与中文版共用同一套样式、编号和结果接口。所有正文位置只放占位，写作阶段再填入内容。
+中文版 `main.tex` 已填入本轮修订稿，是 Workbench 的默认入口。英文版 `main_en.tex` 保留模板，共用版式、编号与结果接口。复现方式和证据边界见 [修订说明](../stages/04_final_convergence/A/REVISION_NOTES.md)。
 
 ## 目录结构
 
@@ -16,7 +16,8 @@ paper/
 ├── sections/zh/        # 中文正文九章
 ├── sections/en/        # 英文正文九章（与中文逐节对应）
 ├── appendix/
-│   ├── appendix_zh.tex # 附录 A/B
+│   ├── appendix_zh.tex # 中文附录 A 核心算法与伪代码
+│   ├── ai_use_zh.tex   # 中文稿的 AI 使用报告
 │   └── appendix_en.tex
 ├── references.bib      # 共享文献库（中英文共用）
 └── results.tex         # Workbench 生成，不入库、不手改
@@ -33,8 +34,8 @@ python -B .agents/skills/mathodology-workbench/scripts/mtd.py sync
 然后分别编译两个版本（在项目根目录执行）：
 
 ```powershell
-latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main.tex
-latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
+latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error paper/main.tex
+latexmk -cd -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 ```
 
 或进入 `paper/` 后把文件参数改为 `main.tex` / `main_en.tex`。需要目录、页码和交叉引用稳定时，必须让 latexmk 完成多轮编译；只跑一次 XeLaTeX 会留下未解析的引用。
@@ -55,6 +56,7 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 | 第 2 页（计数第 1 页） | Summary Sheet | 是 |
 | 后续 | 目录、正文、参考文献 | 是 |
 | 最后 | 附录（A-1、A-2……） | 否 |
+| 附录之后 | AI 使用报告 | 否 |
 
 实现方式：
 

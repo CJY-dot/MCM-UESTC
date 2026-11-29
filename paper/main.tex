@@ -5,8 +5,9 @@
 \newif\ifpaperen
 \paperenfalse
 \input{preamble}
+\usepackage{float}
 
-\newcommand{\PaperTitle}{炼钢厂钢包周转与排产优化}
+\newcommand{\PaperTitle}{基于离散事件的炼钢钢包周转与共轨行车调度}
 \hypersetup{pdftitle={\PaperTitle}}
 
 \begin{document}
@@ -59,5 +60,10 @@
 \pagestyle{appendixbody}
 \appendix
 \input{appendix/appendix_zh}
+
+% The task statement places the AI use report after the appendix, outside the counted region.
+\clearpage
+\thispagestyle{appendixbody}
+\input{appendix/ai_use_zh}
 
 \end{document}
