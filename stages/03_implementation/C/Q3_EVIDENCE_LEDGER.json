@@ -259,5 +259,134 @@
       "applicability": "历史原件的同源。Q3 当前输入另经哈希核对",
       "paper_text": "说明历史来源核验的边界。"
     }
-  ]
+  ],
+  "pr22_revision": {
+    "baseline_pr_head": "d339b3cb8cc52525085fccc80cc0b772ce6e4065",
+    "main_at_start": "999577a6007f4a388c726a8624f99a3849929246",
+    "registration_sha": "4a780e72f11778fda973401f08b71782e498883d",
+    "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+    "config_lf_sha256": "637aed58adca605c91fe52302b373c8f5333d79edac5bfffcc93077bc54e05ca",
+    "summary_sha256": "5b9f420e8c5ca98e547a7b744f0d3c28e834a1ee391a04201c2a1b1be4d99872",
+    "claims": [
+      {
+        "claim_id": "Q3-R01",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R1 在途接收位关闭"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups/R1_incoming_seat"
+        ],
+        "code": [
+          "code/dispatch/q3_revision.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "1,007.25 s 到达，保留原车持有及接收预约。1130 s 确认后才卸放。",
+        "evidence_status": "VERIFIED",
+        "applicability": "A2 S2 合成条件的既有在途承诺"
+      },
+      {
+        "claim_id": "Q3-R02",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R2 已占用与组合故障"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups/R2_occupied_seat_combination"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_audit.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "根门未结束时，接收门与开工门同时生效。原座包位过 1100 s 物理恢复及 1110 s 确认仍被原包占用，1250 s 按供钢事件释放。",
+        "evidence_status": "VERIFIED",
+        "applicability": "A2 S2 合成条件，同炉同浇次约束持续"
+      },
+      {
+        "claim_id": "Q3-R03",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "R3 空载与 R4 带载行车停机"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups"
+        ],
+        "code": [
+          "code/dispatch/q3_revision.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "单车在 A/B/C 事件循环内切断失效后缀、连续制动、占轨及等待确认，恢复后续原任务并在合法停车后重新接单。",
+        "evidence_status": "CONDITIONAL",
+        "applicability": "单已准入行车，已有邻车承诺须保留且连续验证"
+      },
+      {
+        "claim_id": "Q3-R04",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "合成外部交接"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/synthetic_interface"
+        ],
+        "code": [
+          "code/dispatch/q3_handoff.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "80 s 实际就绪，100 s 可见，105 s 接收转移，120 s 后继可见。接收前保留原持有和占用。",
+        "evidence_status": "VERIFIED",
+        "applicability": "接口级合成验证"
+      },
+      {
+        "claim_id": "Q3-R05",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "生产外部边界"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/external_production"
+        ],
+        "code": [
+          "code/dispatch/q3_handoff.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "渡车接收/释放、热修和返程仍为 blocked_by_input。",
+        "evidence_status": "NOT VERIFIED",
+        "applicability": "缺授权接点、实际与可见事件、容量及持有依据"
+      },
+      {
+        "claim_id": "Q3-R06",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "复现与固定分母"
+        },
+        "source": [
+          "stages/03_implementation/C/Q3_REVISION_REPORT.md"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_experiments.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "保留并复验原 36 对、108 条结果。追加 8 对、24 次 A/B/C，双跑字节一致且五车硬违规为 0。",
+        "evidence_status": "VERIFIED",
+        "applicability": "选择的两条签名 S2 合成随机带"
+      },
+      {
+        "claim_id": "Q3-R07",
+        "configuration": {
+          "path": "stages/03_implementation/C/q3_revision_config.json",
+          "condition": "恢复及风险时钟"
+        },
+        "source": [
+          "stages/03_implementation/C/q3_revision_summary.json#/groups"
+        ],
+        "code": [
+          "code/dispatch/q3_revision_audit.py"
+        ],
+        "code_sha": "dd454f0f9c28ed5d15ae2b752fc945fc2805d78a",
+        "result": "B/C 完整恢复均各观察到 8 次，A 均右截尾。风险时钟取首个撤回承诺或首个到期失约。",
+        "evidence_status": "CONDITIONAL",
+        "applicability": "充分恢复谓词，离散情景，不能从风险时钟推断物理不可行"
+      }
+    ]
+  }
 }

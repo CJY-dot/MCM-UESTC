@@ -47,3 +47,7 @@
 ### 英文正文表述
 
 > In the controlled overlapping-gate experiment, the fixed plan, local repair, and rolling policy seated zero, one, and two ladles on time per replicate. The rolling policy reached the observed recovery criterion in 2,180.5 s in all three replicates. The other two policies remained right-censored at 2,580 s. These observations describe the injected scenario under the frozen EF model.
+
+## PR #22 续交
+
+正文可补三类证据。接收位关闭对新座包生效，供钢开工门继续独立。图中标出在途钢包保留原车、恢复后仍占用的座包位、实际卸载和所有权转移。空驶与带载单车例标出故障触发、反应、制动、停驻、恢复许可、续行和合法停车。共同轨道上的固定停位越界用作独立负例。在主实验表之外注明外部合成接口的发生、公告及接收确认先后，生产外部接收和返程保持 `blocked_by_input`。 [补充实验与报告](Q3_REVISION_REPORT.md)
