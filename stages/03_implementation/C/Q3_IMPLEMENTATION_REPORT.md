@@ -1,0 +1,37 @@
+# Q3 · 实施与复现
+
+## 基线与范围
+
+GitHub #19 先合入 A2，合并对象 `95871499df7a18d855cc30633ea57726510a36a0`；#17 将其带入 `main` 的 `17fa1b9ddd0389e1d8cbe7309d2e939e71739bf5`。C 先从干净的旧 Q2 分支拉取引用，核验合并祖先，快进本地 `main` 后创建 `stage03-q3-c-fault-rescheduling`。Q2 历史分支保持可查。运行前冻结 F0–F4，初检后另冻结覆盖诊断 F3B。 [PR #17](https://github.com/CJY-dot/MCM-UESTC/pull/17) · [PR #19](https://github.com/CJY-dot/MCM-UESTC/pull/19) · [模型与假设](Q3_MODEL_SPEC.md) · [矩阵](q3_experiment_config.json)
+
+## 模块、接口和算法
+
+| 文件 | 接口及职责 |
+| --- | --- |
+| [q3_scheduler.py](../../../code/dispatch/q3_scheduler.py) | `Fault` 验证物理及公告时间。`reference_plan()` 使用公共预测均值构造参考。`run_q3()` 从 Q2 实例、轨道、共同历时、公共预测、故障及 A/B/C 规则开始，返回可审计的 Q2 格式结果、故障批次快照、影响、改动、恢复和证书。 |
+| [q3_audit.py](../../../code/dispatch/q3_audit.py) | 从故障、事件和完整轨迹独立重算开门时间、已锁轨迹快照、持有、容量、阶段历时和关键结果。C 原检查器回放实际承诺，Q3 自有策略的候选排序由控制实现及对照审查。单独给出观察恢复谓词、改动计数及保守下界证书。 |
+| [q3_crane.py](../../../code/dispatch/q3_crane.py) | `controlled_witnesses()` 提供三项 Stage 02 受控反例。带载分支从实际位置和速度制动，保留原持有，经授权续行、交付和登记停车后才开放新任务。若联合制动模板与邻车冲突，输出无安全见证。 |
+| [q3_experiments.py](../../../code/dispatch/q3_experiments.py) | 核登记清单、条件、样本唯一键与共用历时带，运行 F0–F4 与 F3B，检查公告前共同前缀和固定分母。公开汇总与授权私有逐次轨迹使用独立文件。 |
+
+两条时钟分别推进实际状态与策略可见状态。上游门延后原物理释放，不释放已有持有；工序门仅拒绝未经开始的新服务，原工序可不中断地完成。物理门开后，延后的请求/服务由事件规则重试。控制器只收到公告的类别、目标和已知状态，不读取计划外的实际门开时间或私有服务完成时刻。所有既有轨迹、已持钢包、已发出的短期工位预约在正常工序故障分支原样继承。每个故障批次存切点位置/速度/档位、持有、任务和工位、可见公告及已承诺动作。用完整导出轨迹和事件再次回放快照。
+
+C 先保留合法的闭包外参考动作。若局部无候选或近期到期任务在局部候选不能按时覆盖，则扩至可见全候选和较长滚动窗。候选上限 4，后续最多 5 次预测承诺，局部/扩窗为 1,800/3,600 s。预测副本复制已承诺几何和已兑现前缀。重新构造进行中/将启动工序的均值结点，传入已公告的关闭状态。预测不得以私有完成或恢复时刻重启任务。评估字典序先看预测窗内未交目标、迟到数和秒、工序完工和交付，再看改动、位移、等待和运动。只提交本轮的可行候选，然后回到实际事件队列。
+
+## 回归和运行方法
+
+使用项目环境 Python 3.13.18。实验入口从仓库根运行。
+
+~~~powershell
+$py = 'D:\new\envs\mcm-modeling\python.exe'
+$wb = '.agents/skills/mathodology-workbench/scripts/mtd.py'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+& $py -B -m unittest discover -s code/dispatch/tests -p 'test_q3*.py' -v
+& $py -B $wb run --name stage03_q3_c_fault_rescheduling --seed 20261129 -- $py -B code/dispatch/q3_experiments.py --output "local/stage03_q3_c_fault_rescheduling/run-$stamp"
+& $py -B $wb check --no-sync
+~~~
+
+验证工序门控的非抢占、重叠门并集、提前获知反例、原前缀和 in-flight 冻结、到期与硬界区别及确定性。轨道最小距离采用分段加减速的共同区间端点与内部驻点。正式生产输入只读取 G0/B/A2 授权目录，运行时会拒绝清单或条目变化。逐炉次、完整快照及轨迹仅落在上述忽略目录。实际运行、三路独立审查及修订按冻结 SHA 登记。 [实验](Q3_EXPERIMENT_REPORT.md) · [独立审查](Q3_INDEPENDENT_REVIEW.md)
+
+## 实施边界
+
+工程闭环以 EF 获准的资源容量和 Q2 条件参数为限。工序门模拟“禁止新开工且在制允许完成”，不中断时的占用继续存在。行车停机分支是五车轨迹和同车续交的授权模板，作为受控扩展单列。正式对照保留 Q2 的其他资源和工艺约束。有限滚动预算是求可行见证的搜索范围。现场应急和工序中断细则、未证外部能力、实际恢复率、实际断浇和全厂计划完成均待另行取证。
