@@ -1,29 +1,25 @@
-% English paper entry. It shares the preamble, results interface and section numbering with main.tex.
-% Compile with XeLaTeX. Run the Workbench sync command to generate results.tex.
-% The commitment page stays the same school Chinese original in both versions.
+% English paper entry; the first page remains the Chinese school commitment form.
+% Compile with XeLaTeX after generating results.tex through the Workbench sync command.
 \documentclass[12pt,letterpaper,scheme=plain,fontset=none]{ctexart}
 \newif\ifpaperen
 \paperentrue
 \input{preamble}
 
-\newcommand{\PaperTitle}{Steel Ladle Turnaround and Production Scheduling}
+\newcommand{\PaperTitle}{An Event-Driven Scheduling Model for Steel Ladle Turnaround on a Shared Crane Track}
 \hypersetup{pdftitle={\PaperTitle}}
 
 \begin{document}
 
-% Page 1: school commitment form (not counted toward the 25 pages).
 \pagenumbering{gobble}
 \pagestyle{empty}
 \input{commitment}
 
-% Page 2: Summary Sheet. It is counted as page 1 of the solution even though no number is shown.
 \clearpage
 \pagenumbering{arabic}
 \hypersetup{pageanchor=true}
 \thispagestyle{empty}
 \input{frontmatter/summary_en}
 
-% Table of contents and body share one page count.
 \clearpage
 \pagestyle{schoolbody}
 \begin{center}
@@ -47,11 +43,9 @@
 \bibliographystyle{plain}
 \bibliography{references}
 
-% End of the counted region; the appendix below is excluded from the 25 pages.
 \label{MainSolutionLastPage}
 \label{SolutionLastPage}
 
-% Appendix: own numbering A-1, A-2, ... and no "of Y" header.
 \clearpage
 \hypersetup{pageanchor=false}
 \pagenumbering{arabic}
@@ -59,5 +53,9 @@
 \pagestyle{appendixbody}
 \appendix
 \input{appendix/appendix_en}
+
+\clearpage
+\thispagestyle{appendixbody}
+\input{appendix/ai_use_en}
 
 \end{document}

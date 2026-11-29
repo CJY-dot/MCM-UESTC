@@ -1,55 +1,172 @@
-\section{核心算法与伪代码}
-下列算法共用炉次事件、资源和位置状态。物理队列决定动作是否成立，公告队列决定策略能使用哪些信息。
+\section{核心算法实现}
+以下代码摘自项目实际实现，分别对应派车排序、容量检查、连续净距和故障继承。保留必要上下文，正文中的变量和约束可直接与代码对照。
 
-{\small\makeatletter
-\def\verbatim@font{\normalfont\rmfamily}
-\begin{verbatim}
-主循环：输入计划、初态、资源、情景和观察窗
-    初始化物理队列、公告队列、持有者和车辆预约
-    推进到下一事件时点，先结算已到期的物理状态变化
-    处理同刻取放、接收、释放及工序起止，发布到期公告
-    从已知计划和已公告状态生成候选
-    当还有通过检查的候选：
-        按当前规则选取候选，提交预约并登记后续事件
-        更新持有、占用和行车承诺，重查同刻剩余动作
-    推进时钟；窗口结束后输出轨迹、任务状态及事件
-\end{verbatim}
-}
+\subsection{派车规则：先选车，再排序任务}
+文件：\texttt{code/dispatch/q2\_scheduler.py}。每项任务先选择预计最早交付的车辆；FCFS 按释放时点，余量规则按交付余量，分位缓冲再扣除训练预测缓冲。
+\begin{lstlisting}
+STRATEGIES = ("fcfs", "tight_margin", "quantile_buffer")
 
-{\small\makeatletter
-\def\verbatim@font{\normalfont\rmfamily}
-\begin{verbatim}
-候选生成与校验：
-    对工序前序已满足且来源位可取的每项任务：
-        按载重、站位和许可列出合格车辆
-        为每车尝试声明的出发时点，构造空驶、起落与载运
-        补足等待、让行与合法停车，核对绑定的时间窗
-        复核交接双方、容量和持有关系
-        对相邻车合并轨迹断点，检查全段位置差
-        匀速段检查端点，恒加速度段还检查段内有效驻点
-        保留通过检查的候选，供本时点排序
-\end{verbatim}
-}
 
-{\small\makeatletter
-\def\verbatim@font{\normalfont\rmfamily}
-\begin{verbatim}
-随机工序推进：
-    用训练模型和稳定事件键准备每次重复的抽样带
-    邻炉配对成员共用一次块抽样
-    工序开工后用实现历时登记完成事件，不对策略提前公开
-    完成后更新后继就绪及公告；各策略共用同一抽样带
+def rank_candidate(strategy, option):
+    released = option["released_s"]
+    stable = (released, option["task_id"], option["drop_s"], option["crane_id"])
+    if strategy == "fcfs":
+        return stable
+    margin = option["margin_s"]
+    if strategy == "quantile_buffer":
+        margin -= option["buffer_s"]
+    return (margin, *stable)
 
-故障与修复：
-    故障发生时按物理状态限制新动作，保留已执行部分
-    若行车停机，计算反应、制动和停位，保留载荷和占轨
-    公告后识别受影响的后继与预约，保留仍有效的承诺
-    在许可范围内局部修复；关键需求无解时扩展滚动窗口
-    确认恢复后复核容量、持有和连续轨迹，提交合格续行
 
-独立回放：
-    从事件与轨迹重建各项约束，核对实际接受的任务
-    分别统计交付、绑定工序完工、座包准点和运行时间
-    记录等待和恢复的可观察终点，未观察项保留截尾下界
-\end{verbatim}
-}
+def choose_candidate(strategy, options):
+    earliest = {}
+    for option in options:
+        tid = option["task_id"]
+        old = earliest.get(tid)
+        if old is None or (option["drop_s"], option["crane_id"]) < (old["drop_s"], old["crane_id"]):
+            earliest[tid] = option
+    return min(earliest.values(), key=lambda option: rank_candidate(strategy, option))
+\end{lstlisting}
+
+\subsection{容量检查：半开区间与窗末持有}
+文件：\texttt{code/dispatch/q1\_scheduler.py}。同刻先结算离场再结算入场；没有释放时刻的持有者占用至窗末。
+\begin{lstlisting}
+def capacity_conflict(capacity, bookings, horizon):
+    deltas = defaultdict(lambda: defaultdict(int))
+    for booking in bookings:
+        resource = booking["resource_id"]
+        begin = booking["start_s"]
+        end = horizon if booking["end_s"] is None else booking["end_s"]
+        if resource not in capacity or begin < 0 or begin > end or end > horizon:
+            raise ValueError("Invalid resource booking")
+        deltas[resource][begin] += booking["demand"]
+        if booking["end_s"] is not None:
+            deltas[resource][end] -= booking["demand"]
+    for resource, events in sorted(deltas.items()):
+        use = 0
+        net = defaultdict(int)
+        for at, delta in events.items():
+            net[round(at, 8)] += delta
+        for at, delta in sorted(net.items()):
+            use += delta
+            if use > capacity[resource]:
+                return {"resource_id": resource, "time_s": at,
+                        "demand": use, "capacity": capacity[resource]}
+    return None
+\end{lstlisting}
+
+\subsection{连续净距：共同区间与内部极值}
+文件：\texttt{code/dispatch/q2\_motion.py}。相邻两车合并断点，在每段检查两端和内部驻点，不用离散采样代替连续判据。
+\begin{lstlisting}
+for lhs, rhs in pairwise(order):
+    threshold = minimum_gap[lhs, rhs] if isinstance(minimum_gap, dict) else minimum_gap
+    knots = {start_s, horizon_s}
+    for cid in (lhs, rhs):
+        knots.update(v for s in tracks[cid] for v in (s["t0_s"], s["t1_s"])
+                     if start_s < v < horizon_s)
+    for begin, end in pairwise(sorted(knots)):
+        l, u, a = state_at(tracks[lhs], first[lhs], begin, ends[lhs])
+        r, v, b = state_at(tracks[rhs], first[rhs], begin, ends[rhs])
+        gap, dg, ddg, width = r - l, v - u, b - a, end - begin
+        values = [(gap, begin),
+                  (gap + dg * width + ddg * width * width / 2, end)]
+        if ddg > 0:
+            t = -dg / ddg
+            if 0 < t < width:
+                values.append((gap + dg * t + ddg * t * t / 2, begin + t))
+        minimum, time = min(values)
+        if minimum - threshold < -EPS:
+            return {"ok": False, "min_gap": minimum,
+                    "pair": [lhs, rhs], "time_s": time}
+\end{lstlisting}
+
+\section{运动、持有与故障代码}
+\subsection{分段运动及限速检查}
+文件：\texttt{code/dispatch/q2\_motion.py}。检查相邻段的连续性、运动方程、轨界和载荷对应的速度上限。
+\begin{lstlisting}
+for seg in paths[cid]:
+    t0, t1, x0, x1, v0, v1, accel = (
+        seg[k] for k in ("t0_s", "t1_s", "x0", "x1", "v0", "v1", "a")
+    )
+    if not all(isfinite(q) for q in (t0, t1, x0, x1, v0, v1, accel)):
+        raise ValueError("Nonfinite motion record")
+    dt = t1 - t0
+    if (dt <= 0 or not same(t0, end) or not same(x0, x) or not same(v0, v)
+            or t1 > horizon_s + EPS or not left - EPS <= x1 <= right + EPS
+            or not same(x0 + v0 * dt + 0.5 * accel * dt * dt, x1)
+            or not same(v0 + accel * dt, v1)
+            or (v0 > EPS and v1 < -EPS) or (v0 < -EPS and v1 > EPS)):
+        raise ValueError("Invalid segment kinematics, connection or rail boundary")
+    if abs(x1 - x0) > EPS:
+        if cid in parked:
+            raise ValueError("Non-dispatch crane moved")
+        params = profile["motion"]["mobile_450t"][seg["load_state"]]
+        gears = params["gear_speed_caps_m_s"]
+        signed = accel if x1 > x0 else -accel
+        if (max(abs(v0), abs(v1)) > gears[seg["gear"]] + EPS
+                or signed > params["acceleration_m_s2"] + EPS
+                or -signed > params["deceleration_m_s2"] + EPS):
+            raise ValueError("Speed or acceleration exceeded")
+    end, x, v = t1, x1, v1
+\end{lstlisting}
+
+\subsection{故障时的轨迹截断与停位计算}
+文件：\texttt{code/dispatch/q3\_crane.py}。故障跨在一段运动中间时，只截断该段至故障时点，保留实际位置和速度。
+\begin{lstlisting}
+def _prefix(path, at, x, v):
+    prefix = [row.copy() for row in path if row["t1_s"] <= at]
+    if prefix and prefix[-1]["t1_s"] == at:
+        return prefix
+    crossing = next((row for row in path if row["t0_s"] < at < row["t1_s"]), None)
+    if crossing is not None:
+        prefix.append(crossing | {"t1_s": at, "x1": x, "v1": v})
+    return prefix
+
+
+def _phase(active, start, stop, x, v, acceleration, mode):
+    dt = stop - start
+    return active | {"t0_s": start, "t1_s": stop, "x0": x, "v0": v,
+                     "x1": x + v * dt + acceleration * dt**2 / 2,
+                     "v1": v + acceleration * dt, "a": acceleration,
+                     "mode": mode}
+
+
+emergency = list(preserved)
+if reaction:
+    emergency.append(_phase(active, at, t_brake, x, v, 0., "fault_reaction"))
+if v:
+    emergency.append(_phase(active, t_brake, t_stop, braking_start, v,
+                            -copysign(outage.brake_m_s2, v), "fault_brake"))
+stopped = tracks | {crane: emergency + loaded_hold(horizon)}
+ready = None if outage.confirmation_s is None else max(t_stop, outage.confirmation_s)
+\end{lstlisting}
+
+\subsection{受影响任务的闭包与可见状态}
+文件：\texttt{code/dispatch/q3\_scheduler.py}。修复从故障任务沿后继和共享资源扩展，已完工任务不重新进入队列；可见快照同时保存位置、速度、档位和持有者。
+\begin{lstlisting}
+seen = set()
+queue = sorted(seeds - self.completed.keys())
+while queue:
+    tid = queue.pop()
+    if tid in seen:
+        continue
+    seen.add(tid)
+    task = self.tasks[tid]
+    linked = (self.followers[tid]
+              | resource_neighbours[task["origin"]]
+              | resource_neighbours[task["destination"]])
+    queue.extend(sorted(linked - self.completed.keys() - seen))
+
+for cid, track in self.paths.items():
+    x, v, a = state_at(track, self.positions[cid], self.now)
+    segment = next((row for row in track
+                    if row["t0_s"] <= self.now < row["t1_s"]), {})
+    held = next((ladle for ladle, holder in self.holders.items()
+                 if holder == cid), None)
+    cranes[cid] = {"x": x, "v": v, "a": a,
+                   "gear": segment.get("gear"),
+                   "phase": segment.get("mode"), "track_presence": True,
+                   "held_ladle_id": held}
+\end{lstlisting}
+
+附录代码均来自仓库中的实际模块，未改动其算法逻辑。完整程序、配置和回归测试保留在 \texttt{code/dispatch/} 及相应测试目录。

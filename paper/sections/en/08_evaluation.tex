@@ -1,10 +1,43 @@
 \section{Model Evaluation and Discussion}
 
 \subsection{Sensitivity Analysis}
-[Body placeholder: sensitivity to key parameters and scenario perturbations.]
+The baseline Q1 schedule reaches the clearance threshold exactly. After the threshold is raised, a different crane ordering still completes the same nine tasks, so clearance and candidate ordering need to be examined separately. Expanded search also increases completion under the conservative configuration, but the terminal-capacity bound in the baseline window is determined by process and handoff conditions and cannot be overcome by search alone.
+
+\begin{table}[H]
+  \centering
+  
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \caption{Frozen sensitivity results for the Q2 quantile-buffering rule. Completion and punctuality are counts per replicate; W01 and W07 have 17 and 18 identified EF tasks and six seating targets each.}
+  \label{tab:q2-sensitivity}
+  \input{tables/stage04-q2_sensitivity-en}
+\end{table}
+
+In Table~\ref{tab:q2-sensitivity}, each track scale converts both distances and the corresponding clearance. Increasing the scale in W07 from 3 to 5~m per normalized unit reduces mean completion from 4.330 to 4.040; independently increasing clearance to 24~m yields 3.640. A longer track or larger required gap leaves fewer tasks executable within the same time limits. The crowded initial state happens to have higher mean completion in this window, possibly because some cranes begin closer to pickup positions, but this does not imply that crowding is generally beneficial.
+
+Replacing LF1 adjacent-heat blocks with independent empirical sampling reduces completion in both windows. That comparison changes both the marginal sample pool and inter-heat dependence, so it evaluates the change of sampling scheme rather than isolating either component. P75 and P95 give the same results, consistent with the lack of competing candidates. Forty one-factor controls in synthetic S1 further show that the crowded initial state removes the first competition, whereas the 24~m configuration preserves both competition and its punctuality benefit. Each condition row reports the observed mean under a different setting, and the nominal condition has a different number of replicates from the others.
+
+Q3 varies the upstream readiness-gate delay in F4. Zero delay reproduces the no-fault outcome. At delays of 120 and 300~s, C finds a schedule satisfying the strict plan. At 600~s, both B and C recover, but each has one late seating. At 1,200 and 2,400~s, the most optimistic time bounds exceed the soft target by at least 165 and 1,365~s. Without a complete late-delivery witness within the window, these settings establish lower bounds on plan lateness, while recovery still depends on later observations. The receiving occupancy in R2 further shows that equipment recovery need not coincide with delivery recovery.
 
 \subsection{Robustness and Validation}
-[Body placeholder: independent acceptance, constraint checks and the scope of conditional results.]
+Validation of a scheduling model should first establish that its constraints actually hold, rather than applying the same statistical tests to every component. Historical duration models additionally compare distributions over a temporal holdout; paired experiments test policy differences; and mechanistic counterexamples test whether endpoint-only checks miss conflicts.
 
-\subsection{Strengths and Limitations}
-[Body placeholder: strengths of the model and limitations imposed by data and evidence boundaries.]
+\textbf{Q1 schedule feasibility.} An independent replay reconstructs ladle ownership and half-open occupancy from pickup, drop-off and operation events, and checks crane eligibility, predecessors, position continuity and clearance throughout. The completion upper bound is independently enumerated, and its maximum set matches the tasks actually completed by the two baseline trajectories. A stationary-track counterexample further tests reachability. With the right neighbor fixed at 50~m and an 8~m clearance, the only eligible left crane can reach at most 42~m and cannot reach the 60~m target. After moving the neighbor to 70~m, a constant-speed solution travels 40~m in 10~s at 4~m/s with minimum clearance 10~m.
+
+\textbf{Q2 durations and continuous trajectories.} Figure~\ref{fig:stage04-q2-calibration} compares the CDF discrepancy between frozen distributions and later historical samples to reveal cross-period bias. Paired comparisons use common random tapes to separate ordering effects from duration variability. The clearance test searches interior extrema of each common interval. If the relative gap is $10-8\tau+8\tau^2$~m for $0\le\tau\le1$~s, both endpoints are 10~m but the midpoint is only 8~m, so the segment must fail a 9~m threshold. Independent replay also checks rail bounds, speeds, acceleration, post-unloading parking, resources and ownership. Changing a not-yet-visible sample leaves the same visible decision prefix in the tested cases.
+
+\textbf{Q3 failure repair.} Tests begin from the pre-failure trajectories and events, and compare the policies' common behavior before notification. They check the order of occurrence and notification, preservation of frozen actions, continued ownership by the original crane and the conditions for continuing after the receiving position clears. Recovery time is recomputed from events. Unobserved recovery is right-censored; necessary delay requires both a time bound and a safe late-delivery witness; exhausting only the current candidates remains search-unresolved. Observation, proof and search failure are kept distinct.
+
+\subsection{Strengths}
+The advantages of a scheduling model should appear in execution and comparison. Here every pickup and drop-off changes ownership, and station occupancy begins and ends with real handoffs. Empty-return blockage in W06 can therefore be traced through caster empty positions to receiving constraints instead of appearing only as a low completion count.
+
+Safety checks cover the full movement. Adjacent cranes share merged breakpoints and interior extrema, revealing a trajectory that is safe at both endpoints but too close in between. Parked, waiting and non-dispatch cranes remain on the track even when they have no task.
+
+Policy comparisons separate input differences from rule differences. Q2 rules share candidates and random tapes; single-task historical decisions and controlled shared-crane competition show when no ranking choice exists and what waiting cost follows from changing the order. Failure repair also retains physical facts: the in-transit ladle in R1 waits for receiving confirmation, and the loaded crane in R4 resumes from its actual stopping position. The fixed reference plan and rolling repair differ in which reservations are retained and which actions are rearranged.
+
+\subsection{Limitations and Improvements}
+\begin{enumerate}
+ \item \textbf{The results cover authorized EF tasks rather than a complete shift plan.} Ferry cars, hot repair and return lack complete receiving permissions and capacity records, so some empty ladles must remain in place, and W06's nine completions are constrained by these boundaries. A broader evaluation should add receiving release, supply buffering and a shift-plan denominator before assessing shift completion and casting interruptions. Existing window proportions should not be extrapolated to plant-wide completion.
+ \item \textbf{Track scale and vehicle parameters directly affect feasibility.} Q1 uses normalized coordinates and Q2/Q3 use conditional metric parameters. Sensitivity results already show reduced completion when track scale and clearance change. Measured station coordinates, vehicle envelopes, parking positions, speeds and acceleration are needed to recompute trajectories and safety margins. Existing schedules do not automatically remain valid after such parameter changes.
+ \item \textbf{The historical windows do not identify the independent benefits of ranking rules.} Every accepted decision in both historically derived windows has one available task; S1 and S2 create the shared-crane competition, and the two margin rules coincide because both candidates have zero buffer. Genuine simultaneous availability and notification times, or independent controls that vary quantile buffers, are needed to distinguish tight margin from quantile buffering.
+ \item \textbf{Finite candidates and designed faults limit the conclusions.} Current parking templates and search times may miss other feasible suffixes, and Q3 uses a small number of injected failures. More complete reachability search could be applied to difficult short windows, and actual failure and maintenance records should be used to test recovery. At present R1--R4 have only two pairs per scenario and serve as mechanistic demonstrations.
+\end{enumerate}

@@ -1,13 +1,93 @@
 \section{Scenario II: Stochastic Processing Times and Crane Dynamics}
 
 \subsection{Stochastic Processing-Time Modeling}
-[Body placeholder: sample ledger, partitioned holdout and stochastic duration model.]
+Fixed processing times produce a plan but cannot describe early completion or unexpected delay. Two tasks that were originally ready in sequence may compete for a crane after one delay. The simulator therefore samples a duration when an operation starts, then uses completion and release events to determine when downstream tasks enter the candidate pool. Historical endpoints must refer to the same operation: transport, waiting and cross-operation elapsed time cannot be used as the duration of one operation.
+
+The calibration ledger contains \res{stage04.q2_samples} records, divided chronologically into \res{stage04.q2_train} training, \res{stage04.q2_validation} validation and \res{stage04.q2_holdout} retrospective-holdout records; another \res{stage04.q2_excluded} are excluded for split boundaries or insufficient group information. The respective counts eligible for duration modeling are \res{stage04.q2_fit_train}, \res{stage04.q2_fit_validation} and \res{stage04.q2_fit_holdout}. Heats and same-caster campaign blocks do not cross partitions. Training fits and normalizes, validation selects models, and holdout evaluates the selected models only.
+
+If operation $u$ has a matching planned duration $\mu^{\mathrm{plan}}_{iu}$, let $R_u$ be the ratio of actual to planned duration in the training records. For heat $i$,
+\begin{equation}
+ D_{iu}=\mu^{\mathrm{plan}}_{iu}\frac{R_u}{\mathbb{E}_{\mathrm{train},w}[R_u]},
+ \qquad \mathbb{E}[D_{iu}\mid\mu^{\mathrm{plan}}_{iu}]=\mu^{\mathrm{plan}}_{iu}.
+ \label{eq:q2-duration}
+\end{equation}
+This retains relative variability while keeping each heat's planned mean. CC3 uses the corresponding lognormal ratio model. LF1 lacks matching planned durations and instead samples historical processing seconds. Following block resampling for dependent observations \cite{politis1994}, pairs of adjacent heats on the same machine, day and campaign form fixed sample blocks, with an empirical same-stratum fallback for isolated operations. Deslagging uses positive durations with both endpoints, while upstream steps follow planned anchors and conditional preparation times.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.94\textwidth]{stage04_q2_calibration_en.pdf}
+  \caption{Partitioned sample sizes for the operation strata used in both windows (left) and the maximum cumulative-distribution-function (CDF) difference of the frozen models on retrospective holdout (right). The two methods for deslagging station 3 use the same samples, so their counts are not additive.}
+  \label{fig:stage04-q2-calibration}
+\end{figure}
+
+Figure~\ref{fig:stage04-q2-calibration} presents sample support and cross-period discrepancy together. The holdout CDF maximum difference is \res{stage04.q2_cc3_cdf_gap} for the CC3 ratio model and \res{stage04.q2_lf1_cdf_gap} for the LF1 adjacent-heat blocks. A smaller value for the latter does not mean every part of the distribution is equally accurate, and a planned mean anchor does not establish an adequate tail fit. Holdout results are used for evaluation rather than another round of model selection.
+
+Each replicate is indexed by heat, operation, event and equipment, and members of a block share one draw. Unrealized samples remain in the simulator; policies read only the plan, training forecasts and events that have occurred and been announced. The \res{stage04.q2_event_count} normalized historical events examined here contain no independent announcement field, so the simulation explicitly adopts immediate announcement on occurrence.
 
 \subsection{Dynamic Crane Motion Modeling}
-[Body placeholder: crane trajectory templates with acceleration, gear levels and local speed limits.]
+A crane starts from rest, obeys zone-specific limits and stops before pickup or drop-off. On a short move it may need to brake before reaching cruise speed. Stations, initial positions and rail bounds are converted by $x_m=\lambda x_{\mathrm{norm}}$. The nominal condition uses $\lambda=4$~m per normalized unit and a clearance threshold of 16~m; cruise gear is prohibited in the deslagging approach zone $[336,368]$~m.
+
+\begin{table}[H]
+  \centering
+  
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \caption{Gear speed and acceleration/deceleration limits under nominal conditions}
+  \label{tab:motion-base}
+  \input{tables/stage04-q2_motion-en}
+\end{table}
+
+In Table~\ref{tab:motion-base}, unloaded, empty-ladle and loaded cranes have progressively lower cruise limits, and the deslagging zone requires an earlier reduction to approach speed. The same endpoints can therefore occupy the track for different durations under different loads, changing the next crane's feasible departure.
+
+For a segment of length $\ell$, let $v_{\rm in},v_{\rm out}$ be endpoint speeds and $a_{\max},b_{\max}>0$ the acceleration and braking magnitudes. Then
+\[
+ v_{\rm out}^2\le v_{\rm in}^2+2a_{\max}\ell,\qquad
+ v_{\rm in}^2\le v_{\rm out}^2+2b_{\max}\ell .
+\]
+Trajectories are split at speed-zone boundaries, with speed bounds and gear rules determining each segment. A reversal requires a full stop, and post-unloading parking is checked with the candidate. On a common interval, the adjacent gap is $g(\tau)=g_0+\Delta v\,\tau+\tfrac12\Delta a\,\tau^2$. Besides both endpoints, $\tau^\star=-\Delta v/\Delta a$ is evaluated when $\Delta a\ne0$ and it lies within the interval. Stationary cranes participate in the same check.
 
 \subsection{Scheduling Strategy Design}
-[Body placeholder: dispatching and buffering strategies under randomness.]
+Each policy first selects the crane with the earliest expected delivery for every task from the same feasible pool, then ranks the tasks. FCFS uses readiness. The tightest-margin rule compares the target $d_{j(h)}$ minus expected delivery $\widehat a_h$ and expected downstream duration $\widehat L_h$. Quantile buffering additionally subtracts the sum of positive buffers $[Q_{u,q}-\widehat\mu_u]_+$ along the path, with nominal quantile $q=0.90$. This sum is only a ranking score, not a joint quantile of total path duration.
+
+All rules use the same sampled durations for a configuration and replicate, reducing input variability in policy differences \cite{glasserman1992}. For each replicate, the between-policy difference $\delta_r$ yields the interval $\bar\delta\pm t_{0.975,n-1}s_\delta/\sqrt n$, with mean, sample standard deviation and $n$ complete pairs. Waiting comparisons retain tasks completed by both policies while separately reporting unfinished tasks, missing starts and right censoring, avoiding a comparison based only on a favorable subset.
 
 \subsection{Simulation Results and Comparative Analysis}
-[Body placeholder: strategy comparisons, risk metrics and the stated limits of applicability.]
+W01 and W07 derive from historical production windows and use the conditional configuration above. Together they cover \res{stage04.q2_groups} configurations, \res{stage04.q2_pairs} pairs and \res{stage04.q2_runs} policy runs. Tasks lacking authorized paths remain in the identified EF ledger but are not executable witnesses.
+
+\begin{table}[H]
+  \centering
+  
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \caption{Nominal comparison in the historically derived windows. Transport, linked-operation completion and seating punctuality use their respective fixed denominators; all three policies give the same results.}
+  \label{tab:stage04-q2-main}
+  \input{tables/stage04-q2_main-en}
+\end{table}
+
+In Table~\ref{tab:stage04-q2-main}, both windows complete about four linked operations on average, with approximately one or two of six seating targets on time. Further inspection shows that each of the \res{stage04.q2_decisions} accepted dispatch decisions has only one available task. The \res{stage04.q2_options} options are task--crane combinations, and several cranes for the same ladle are still handled by the shared vehicle-selection rule. Replaying the six times that survive the necessary-condition screen with two tasks, the loaded task is removed by strict time limits in every case, and committing the empty task leaves no second candidate. These windows therefore establish identical results on these records, not general equivalence of the three rules.
+
+\paragraph{Punctuality versus waiting under shared-crane competition}
+To test the ranking mechanism, S1 and S2 deliberately create two tasks that become ready simultaneously and can be served by only one crane. S1 observes 6,000~s, while S2 truncates the same tasks and duration tape to 3,000~s. FCFS takes the empty task first by its stable key; both margin rules prioritize the loaded task with the tighter seating deadline. Both competing candidates have zero buffer, so the two margin rules make the same choice.
+
+\begin{table}[H]
+  \centering
+  
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \caption{Synthetic competition in S1 and S2. Each scenario contains \res{stage04.q2_s1_pairs} formal pairs, and each metric is a per-replicate mean.}
+  \label{tab:stage04-q2-synth}
+  \input{tables/stage04-q2_synthetic-en}
+\end{table}
+
+Table~\ref{tab:stage04-q2-synth} shows that serving the loaded ladle first in S1 seats both ladles on time and still completes all five tasks. The changed order changes the crane position for its next task, reducing mean empty travel by 200 crane-seconds and observed waiting for commonly completed tasks from 2,206.16 to 1,996.75~s. In S2, both rule sets deliver all five ladles but some linked operations extend beyond the window. Loaded-ladle priority raises punctuality from 1/2 to 2/2 and short-window completion, while waiting among commonly completed tasks rises from 1,409.00 to 1,633.25~s. The opposite waiting conclusions arise from the window length and the composition of the common-completion set, so neither case alone supports a universal ranking preference.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.94\textwidth]{stage04_q2_pairs_en.pdf}
+  \caption{Paired mean differences and 95\% intervals for the three policies under common random samples. The shaded rows are nominal historically derived windows; S1 and S2 are synthetic competition. Zero-width intervals appear as points.}
+  \label{fig:stage04-q2-pair}
+\end{figure}
+
+Figure~\ref{fig:stage04-q2-pair} separates the historical windows from synthetic competition. In S2, the margin rule completes \res{stage04.q2_s2_delta} more tasks than FCFS on average, with a 95\% paired interval of $[\res{stage04.q2_s2_ci_low},\res{stage04.q2_s2_ci_high}]$; \res{stage04.q2_s2_win} replicates improve and \res{stage04.q2_s2_tie} tie. Quantile buffering and tightest margin coincide throughout. The design therefore identifies the effect of loaded-ladle priority relative to FCFS, while the independent effect of quantile buffering requires a dedicated competitive sample.
+
+\paragraph{Waiting and supply risk}
+For each policy, W01 and W07 respectively have \res{stage04.q2_w01_source_started} and \res{stage04.q2_w07_source_started} conditionally released task occurrences; by the horizon, \res{stage04.q2_w01_source_censored} and \res{stage04.q2_w07_source_censored} have not entered the modeled source position. Among complete observations, the P90 times from source readiness to lifting are \res{stage04.q2_w01_wait90_s} and \res{stage04.q2_w07_wait90_s}~s. Tasks not yet lifted or started retain a lower bound when their start is known. Empty waiting, movement and stationary periods are reported separately, with braking included in its motion segment.
+
+A campaign supply gap can be computed directly only when both adjacent heats have the required endpoints. The P50 and P90 of complete observed gaps in both windows are \res{stage04.q2_supply_gap_obs_p90_s}~s, but many intervals remain right-censored or lack a start. This metric indicates supply risk. Actual casting interruption also requires tundish buffering and an allowed ladle-change interval, while full production-plan completion requires the complete plan denominator and cannot be replaced by EF completion in this window.

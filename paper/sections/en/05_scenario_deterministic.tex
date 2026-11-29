@@ -1,10 +1,58 @@
 \section{Scenario I: Deterministic Scheduling}
 
 \subsection{Model Formulation}
-[Body placeholder: deterministic formulation with exact processing times and constant-speed cranes.]
+Loaded-ladle tasks follow the equipment routes in the heat schedule and connect to casting completion, empty-ladle removal, deslagging and return handoffs. Successive tasks of the same ladle are linked by actual handoffs. W06 is a frozen offline planning window selected from the historical records. Its roster is known at planning time, while undocumented external receiving or release remains blocked.
+
+A crane candidate includes empty travel, pickup, loaded movement, drop-off and necessary yielding, not merely the loaded leg. A moving segment follows $x_k(t)=x_k(t_0)+v_k(t-t_0)$, and a stationary crane has $v_k=0$. Since switching time is ignored by the statement, ownership changes at $u_h=s_h$ and $a_h=z_h$. Station occupancy continues until a legal release, including for ladles still present at the horizon.
 
 \subsection{Scheduling Algorithm}
-[Body placeholder: rule-based construction and short-window exact comparison.]
+Candidates are refreshed when a task becomes ready, a station is released or a reservation ends. Starting from tasks with satisfied predecessors, cranes are screened by weight and station permission before pickup, delivery and yielding trajectories are constructed. Each proposal is merged with the reservations of the other four cranes. The gap between adjacent cranes is affine on each common interval, so its endpoints suffice; the two stationary 150~t cranes are also included. Nonconflicting candidates can be committed simultaneously.
+
+FCFS ranks by readiness. The tightest delivery margin subtracts expected delivery from the target and breaks ties by FCFS. Both rules use the same candidates, receiving restrictions and safety constraints. A separate diagnostic mode permits missed targets to distinguish lateness from physical obstruction, without mixing its results with strict schedules.
 
 \subsection{Results and Analysis}
-[Body placeholder: metrics, trajectories and comparisons based on approved experiment results.]
+Some of the 17 identified EF tasks in W06 lack an authorized current path. They remain in the input ledger but do not count as executable evidence. Both baseline rules complete \res{stage04.q1_complete} transports and their linked operations, with \res{stage04.q1_on_time}/\res{stage04.q1_seat_targets} ladles seated on time. Each routine dispatch has only one available task, and the two empty-return legs use the same look-ahead reservation, so changing priority does not change the baseline plan.
+
+Two pairs of adjacent supply intervals overlap in the original plan, by at most \res{stage04.q1_max_overlap_s}~s. A single-capacity supply position cannot cast two heats at once. Let $C_i$ be planned casting start, $p_i^{\mathrm{plan}}$ its planned duration and $b_{\mathrm{prep}}$ the preparation requirement. In this case seating and handoff coincide, so
+\[
+ B_i^{\rm CC}\ge \max\{C_i,S_i+b_{\mathrm{prep}},F_{i-1}^{\rm CC}\},
+ \qquad F_i^{\rm CC}=B_i^{\rm CC}+p_i^{\mathrm{plan}}.
+\]
+The three scheduled heats have casting-start deviations of 0, 14 and 14~s. Start and end remain blank for unscheduled heats rather than being reported as completed delays.
+
+\begin{table}[H]
+  \centering
+  
+  \footnotesize\setlength{\tabcolsep}{2pt}
+  \caption{Baseline and alternative W06 schedules. Completion uses the identified EF denominator and punctuality the seating-target denominator; reported lateness excludes undelivered seats.}
+  \label{tab:stage04-q1}
+  \setlength{\tabcolsep}{2pt}
+  \input{tables/stage04-q1_cases-en}
+\end{table}
+
+In Table~\ref{tab:stage04-q1}, the original crane ordering completes only six tasks when the clearance threshold is raised to \res{stage04.q1_alt_threshold}; an alternative ordering restores nine with minimum clearance \res{stage04.q1_alt_gap}. The safety constraint therefore interacts with candidate ordering. Under the conservative configuration, expanded search raises strict completion from \res{stage04.q1_cons_default} to \res{stage04.q1_cons_strict}; allowing lateness finds \res{stage04.q1_cons_diagnostic}. The finite candidate range affects which schedules are found, so one failed rule does not prove physical infeasibility.
+
+\paragraph{Why the baseline window completes only nine tasks}
+Let $X_h\in\{0,1\}$ indicate complete execution of task $h$. For terminal resource $j$, $\mathcal D_j$ contains its delivery tasks and $\mathcal U_j$ the subsequent pickups that match ladle identity, position and handoff permission. The terminal inventory in a closed window satisfies
+\[
+ n_j(0)+\sum_{h\in\mathcal D_j}X_h-\sum_{f\in\mathcal U_j}X_f\le C_j .
+\]
+Only a fully executed successor can remove inventory; an in-transit pickup across the window does not enter this bound. Adding predecessor closure and independently screening \res{stage04.q1_subsets} combinations gives a unique maximum set of exactly \res{stage04.q1_upper} tasks. Without further deslagging release, empty ladles cannot leave the caster empty positions and subsequently block receiving. This certificate bounds completion in this window; it does not establish optimal waiting or crane-seconds.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.88\textwidth]{stage04_q1_gantt.pdf}
+  \caption{The \res{stage04.q1_complete} completed tasks of the baseline W06 FCFS schedule. Time is relative window progress; anonymous tasks follow lifting order, hollow circles mark drop-off, and dashed lines show continued occupancy of the indicated stations.}
+  \label{fig:stage04-q1-gantt}
+\end{figure}
+
+Figure~\ref{fig:stage04-q1-gantt} distinguishes transport delivery from process occupancy: after drop-off, a ladle may still wait for an operation or occupy a receiving position. The dashed continuations of several empty-ladle legs reach the horizon, matching the inventory constraint. More idle crane time cannot replace a legal terminal release.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.88\textwidth]{stage04_q1_tracks.pdf}
+  \caption{Five-crane trajectories for the baseline W06 schedule. The horizontal axis is relative window progress and position is normalized. The two stationary 150~t cranes remain on the track, and thick segments indicate yielding.}
+  \label{fig:stage04-q1-tracks}
+\end{figure}
+
+Figure~\ref{fig:stage04-q1-tracks} shows that eligible cranes can move partly in parallel, but shared-track yielding means their available times are not independent. Cranes 3\#450 and 5\#450 first reach minimum spacing \res{stage04.q1_base_gap} at the end of one loaded movement, exactly the baseline threshold. The schedule passes the current conditional constraint with zero margin. The higher-threshold schedule in Table~\ref{tab:stage04-q1} supplies a comparable alternative.

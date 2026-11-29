@@ -1,6 +1,172 @@
-% Appendix (English). Not counted toward the 25-page limit; pages are numbered A-1, A-2, ...
-\section{Core Algorithms and Pseudocode}
-[Appendix placeholder: pseudocode of the unified scheduling and rolling-rescheduling algorithms. Load the algorithm package in the preamble first if the algorithm environment is used.]
+\section{Core Implementation}
+The excerpts below come from the project implementation. They cover dispatch ranking, capacity checks, continuous clearance and fault-state inheritance, so the variables and constraints in the main text can be checked against executable code.
 
-\section{Key Code Snippets}
-[Appendix placeholder: only short, essential code snippets if truly necessary; no unrelated bulk code.]
+\subsection{Dispatch rules: choose a crane, then rank tasks}
+File: \texttt{code/dispatch/q2\_scheduler.py}. Each task first selects the crane with the earliest expected delivery; FCFS then uses readiness, the margin rule uses delivery slack, and quantile buffering subtracts the training forecast buffer.
+\begin{lstlisting}
+STRATEGIES = ("fcfs", "tight_margin", "quantile_buffer")
+
+
+def rank_candidate(strategy, option):
+    released = option["released_s"]
+    stable = (released, option["task_id"], option["drop_s"], option["crane_id"])
+    if strategy == "fcfs":
+        return stable
+    margin = option["margin_s"]
+    if strategy == "quantile_buffer":
+        margin -= option["buffer_s"]
+    return (margin, *stable)
+
+
+def choose_candidate(strategy, options):
+    earliest = {}
+    for option in options:
+        tid = option["task_id"]
+        old = earliest.get(tid)
+        if old is None or (option["drop_s"], option["crane_id"]) < (old["drop_s"], old["crane_id"]):
+            earliest[tid] = option
+    return min(earliest.values(), key=lambda option: rank_candidate(strategy, option))
+\end{lstlisting}
+
+\subsection{Capacity checks: half-open intervals and horizon holders}
+File: \texttt{code/dispatch/q1\_scheduler.py}. Exits and entries at the same instant settle through one net change, and a holder without a release time occupies the resource through the horizon.
+\begin{lstlisting}
+def capacity_conflict(capacity, bookings, horizon):
+    deltas = defaultdict(lambda: defaultdict(int))
+    for booking in bookings:
+        resource = booking["resource_id"]
+        begin = booking["start_s"]
+        end = horizon if booking["end_s"] is None else booking["end_s"]
+        if resource not in capacity or begin < 0 or begin > end or end > horizon:
+            raise ValueError("Invalid resource booking")
+        deltas[resource][begin] += booking["demand"]
+        if booking["end_s"] is not None:
+            deltas[resource][end] -= booking["demand"]
+    for resource, events in sorted(deltas.items()):
+        use = 0
+        net = defaultdict(int)
+        for at, delta in events.items():
+            net[round(at, 8)] += delta
+        for at, delta in sorted(net.items()):
+            use += delta
+            if use > capacity[resource]:
+                return {"resource_id": resource, "time_s": at,
+                        "demand": use, "capacity": capacity[resource]}
+    return None
+\end{lstlisting}
+
+\subsection{Continuous clearance: common intervals and interior extrema}
+File: \texttt{code/dispatch/q2\_motion.py}. Neighboring cranes share merged breakpoints. Each segment is checked at both endpoints and at an interior stationary point instead of by discrete sampling.
+\begin{lstlisting}
+for lhs, rhs in pairwise(order):
+    threshold = minimum_gap[lhs, rhs] if isinstance(minimum_gap, dict) else minimum_gap
+    knots = {start_s, horizon_s}
+    for cid in (lhs, rhs):
+        knots.update(v for s in tracks[cid] for v in (s["t0_s"], s["t1_s"])
+                     if start_s < v < horizon_s)
+    for begin, end in pairwise(sorted(knots)):
+        l, u, a = state_at(tracks[lhs], first[lhs], begin, ends[lhs])
+        r, v, b = state_at(tracks[rhs], first[rhs], begin, ends[rhs])
+        gap, dg, ddg, width = r - l, v - u, b - a, end - begin
+        values = [(gap, begin),
+                  (gap + dg * width + ddg * width * width / 2, end)]
+        if ddg > 0:
+            t = -dg / ddg
+            if 0 < t < width:
+                values.append((gap + dg * t + ddg * t * t / 2, begin + t))
+        minimum, time = min(values)
+        if minimum - threshold < -EPS:
+            return {"ok": False, "min_gap": minimum,
+                    "pair": [lhs, rhs], "time_s": time}
+\end{lstlisting}
+
+\section{Motion, Ownership and Fault Code}
+\subsection{Segmented motion and speed checks}
+File: \texttt{code/dispatch/q2\_motion.py}. The validator checks segment continuity, the kinematic equations, rail bounds and load-dependent speed limits.
+\begin{lstlisting}
+for seg in paths[cid]:
+    t0, t1, x0, x1, v0, v1, accel = (
+        seg[k] for k in ("t0_s", "t1_s", "x0", "x1", "v0", "v1", "a")
+    )
+    if not all(isfinite(q) for q in (t0, t1, x0, x1, v0, v1, accel)):
+        raise ValueError("Nonfinite motion record")
+    dt = t1 - t0
+    if (dt <= 0 or not same(t0, end) or not same(x0, x) or not same(v0, v)
+            or t1 > horizon_s + EPS or not left - EPS <= x1 <= right + EPS
+            or not same(x0 + v0 * dt + 0.5 * accel * dt * dt, x1)
+            or not same(v0 + accel * dt, v1)
+            or (v0 > EPS and v1 < -EPS) or (v0 < -EPS and v1 > EPS)):
+        raise ValueError("Invalid segment kinematics, connection or rail boundary")
+    if abs(x1 - x0) > EPS:
+        if cid in parked:
+            raise ValueError("Non-dispatch crane moved")
+        params = profile["motion"]["mobile_450t"][seg["load_state"]]
+        gears = params["gear_speed_caps_m_s"]
+        signed = accel if x1 > x0 else -accel
+        if (max(abs(v0), abs(v1)) > gears[seg["gear"]] + EPS
+                or signed > params["acceleration_m_s2"] + EPS
+                or -signed > params["deceleration_m_s2"] + EPS):
+            raise ValueError("Speed or acceleration exceeded")
+    end, x, v = t1, x1, v1
+\end{lstlisting}
+
+\subsection{Truncating a trajectory at failure and computing the stop}
+File: \texttt{code/dispatch/q3\_crane.py}. If a failure occurs inside a segment, only that segment is truncated at the failure time, retaining the actual position and velocity.
+\begin{lstlisting}
+def _prefix(path, at, x, v):
+    prefix = [row.copy() for row in path if row["t1_s"] <= at]
+    if prefix and prefix[-1]["t1_s"] == at:
+        return prefix
+    crossing = next((row for row in path if row["t0_s"] < at < row["t1_s"]), None)
+    if crossing is not None:
+        prefix.append(crossing | {"t1_s": at, "x1": x, "v1": v})
+    return prefix
+
+
+def _phase(active, start, stop, x, v, acceleration, mode):
+    dt = stop - start
+    return active | {"t0_s": start, "t1_s": stop, "x0": x, "v0": v,
+                     "x1": x + v * dt + acceleration * dt**2 / 2,
+                     "v1": v + acceleration * dt, "a": acceleration,
+                     "mode": mode}
+
+
+emergency = list(preserved)
+if reaction:
+    emergency.append(_phase(active, at, t_brake, x, v, 0., "fault_reaction"))
+if v:
+    emergency.append(_phase(active, t_brake, t_stop, braking_start, v,
+                            -copysign(outage.brake_m_s2, v), "fault_brake"))
+stopped = tracks | {crane: emergency + loaded_hold(horizon)}
+ready = None if outage.confirmation_s is None else max(t_stop, outage.confirmation_s)
+\end{lstlisting}
+
+\subsection{Affected-task closure and visible state}
+File: \texttt{code/dispatch/q3\_scheduler.py}. Repair expands from the faulted task through successors and shared resources; completed tasks do not re-enter the queue, and the visible snapshot stores position, velocity, gear and holder.
+\begin{lstlisting}
+seen = set()
+queue = sorted(seeds - self.completed.keys())
+while queue:
+    tid = queue.pop()
+    if tid in seen:
+        continue
+    seen.add(tid)
+    task = self.tasks[tid]
+    linked = (self.followers[tid]
+              | resource_neighbours[task["origin"]]
+              | resource_neighbours[task["destination"]])
+    queue.extend(sorted(linked - self.completed.keys() - seen))
+
+for cid, track in self.paths.items():
+    x, v, a = state_at(track, self.positions[cid], self.now)
+    segment = next((row for row in track
+                    if row["t0_s"] <= self.now < row["t1_s"]), {})
+    held = next((ladle for ladle, holder in self.holders.items()
+                 if holder == cid), None)
+    cranes[cid] = {"x": x, "v": v, "a": a,
+                   "gear": segment.get("gear"),
+                   "phase": segment.get("mode"), "track_presence": True,
+                   "held_ladle_id": held}
+\end{lstlisting}
+
+All excerpts come from the repository modules without altering their logic. The complete programs, configurations and regression tests remain under \texttt{code/dispatch/} and the corresponding test directories.
