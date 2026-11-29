@@ -43,7 +43,7 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 
 - 纸张 Letter（8.5×11 in），上下页边距 1 in、左右 0.75 in，与 Word 原件的 12240×15840 twips、1440/1080 twips 一致。
 - 承诺书：宋体 + Times New Roman，正文 14 pt、1.5 倍行距、首行缩进 32 pt；标题 18 pt 粗体，承诺书 15.5 pt 粗体。
-- 摘要页：Arial 风格，标签 11.5 pt，队号 24.5 pt，题目 16 pt，标题行 11.5 pt 粗体，`Summary.` 17 pt 粗体；两侧 office-use 区域留空。
+- 摘要页：Arial（本机缺失时回退 TeX Gyre Heros），标签 11.5 pt，队号 24.5 pt，题目 16 pt，标题行 11.5 pt 粗体，`Summary.` 17 pt 粗体；两侧 office-use 区域留空。
 - 正文标题约 17 pt 粗体无衬线；正文 12 pt 衬线。
 - 这些参数集中在 `preamble.tex`；承诺书的字号和行距在 `commitment.tex` 内另行设置。
 
@@ -111,6 +111,18 @@ Select-String -Path paper\main.aux -Pattern "MainSolutionLastPage"
   \label{eq:q1-release}
 \end{equation}
 由式~\eqref{eq:q1-release} 可得……
+```
+
+长公式用 `split` 分行（保持同一个编号；更长的多行推导可用 `multline` 或 `align`）：
+
+```tex
+\begin{equation}
+  \begin{split}
+    Z &= \sum_{h\in H} w_h (s_h - r_h) \\
+      &\quad + \sum_{h\in H} \sum_{k\in K_h} c_k y_{hk}
+    \label{eq:q1-objective}
+  \end{split}
+\end{equation}
 ```
 
 单栏图（图片放仓库根目录 `figures/`，`\graphicspath` 已指向 `../figures/`）：

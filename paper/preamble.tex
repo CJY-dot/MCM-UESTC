@@ -14,6 +14,12 @@
 }{%
   \setmainfont{TeX Gyre Termes}%
 }
+% The school summary sheet and headings use Arial in the Word file.
+\IfFontExistsTF{Arial}{%
+  \setsansfont{Arial}%
+}{%
+  \setsansfont{TeX Gyre Heros}%
+}
 \IfFontExistsTF{SimSun}{%
   \setCJKmainfont[BoldFont=SimHei]{SimSun}%
   \setCJKsansfont[AutoFakeBold=true]{SimHei}%

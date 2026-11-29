@@ -57,14 +57,16 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 
 ## 5. 25 页计数范围
 
-| 物理页 | 内容 | 计数页 |
-| --- | --- | --- |
-| 1 | 承诺书 | 不计数 |
-| 2 | Summary Sheet | 第 1 页（不显示页码） |
-| 3 | 目录 | 第 2 页 |
-| 4–6 | 正文 | 第 3–5 页 |
-| 7 | 参考文献 | 第 6 页 |
-| 8 | 附录 | A-1（不计数） |
+| 物理页 | 内容 | 中文版计数 | 英文版计数 |
+| --- | --- | --- | --- |
+| 1 | 承诺书 | 不计数 | 不计数 |
+| 2 | Summary Sheet | 第 1 页（不显示页码） | 第 1 页（不显示页码） |
+| 3 | 目录 | 第 2 页 | 第 2 页 |
+| 4–6 / 4–7 | 正文 | 第 3–5 页 | 第 3–6 页 |
+| 7 / 8 | 参考文献 | 第 6 页 | 第 7 页 |
+| 8 / 9 | 附录 | A-1（不计数） | A-1（不计数） |
+
+英文版第 6 章标题较长（Arial 17 pt），在空白模板中折行，正文比中文版多一页；两版计数机制相同。
 
 机制：
 
@@ -74,7 +76,7 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 - 参考文献之后、`\appendix` 之前放置 `\label{MainSolutionLastPage}`；同处另放 `\label{SolutionLastPage}`，便于以后把 `contest` 切到 `mcm` 时使用 Workbench 的页数检查。
 - 附录 `\clearpage` 后重置页码并改为 `A-\arabic{page}`，关闭 page anchor 防止重复锚点。
 
-核对页数时以编译产物为准：`main.aux` 中 `MainSolutionLastPage` 的页码字段即计数页数，PDF 页眉的 `Page X of Y` 也可直接检查。空白模板当前计数 6 页，**不代表**填满正文后的页数。
+核对页数时以编译产物为准：`main.aux` 中 `MainSolutionLastPage` 的页码字段即计数页数，PDF 页眉的 `Page X of Y` 也可直接检查。空白模板当前计数：中文 6 页、英文 7 页，**不代表**填满正文后的页数。
 
 ## 6. 附录独立编号
 
@@ -93,9 +95,9 @@ latexmk -xelatex -interaction=nonstopmode -halt-on-error paper/main_en.tex
 | 承诺书字体 | 中文宋体，西文 Times New Roman；正文 14 pt，标题 18 pt 粗体，承诺书 15.5 pt 粗体，1.5 倍行距 | 宋体 + Times New Roman（缺失时 TeX Gyre Termes），14/18/15.5 pt，24 pt 行距 | 一致（粗体用宋体合成加粗） |
 | 承诺书缩进 | 首行 638 twips（约 32 pt） | `\parindent=32pt` | 一致 |
 | 队员/指导教师/日期行 | 2.0 倍行距（line=480） | 32 pt 行距 | 一致 |
-| 摘要页字体 | Arial（Normal 样式） | `\sffamily`（TeX Gyre Heros） | 对应 |
+| 摘要页字体 | Arial（Normal 样式） | `\sffamily` → Arial（缺失时 TeX Gyre Heros） | 一致 |
 | 摘要页字号 | 标签 11.5 pt，队号 24.5 pt，题目 16 pt，标题行 11.5 pt 粗体，Summary 17 pt 粗体 | 同左 | 一致 |
-| 正文标题 | Arial 17 pt 粗体 | `\Large\bfseries\sffamily`（约 17.3 pt） | 对应 |
+| 正文标题 | Arial 17 pt 粗体 | `\Large\bfseries\sffamily`（Arial，约 17.3 pt） | 一致 |
 | 页眉 | Team # 队号 + Page X of Y | 同左 | 对应 |
 
 承诺书文字按原件逐句核对，保留了原件中的英文句点 `.`（第一句）和半角括号 `(包括网上查到的资料)`；原件中由早期 PDF 复制残留的字间空格（如「电子 邮 件」「在正 文」「如有违 反」）没有在 LaTeX 中复现，其余文字未改。这一点写在 `commitment.tex` 文件头注释里。
@@ -107,8 +109,8 @@ Word 原件没有正文文字（只有九节旧标题），因此正文正文字
 两个版本均在本机 TeX Live 2026（XeLaTeX 3.141592653-2.6-0.999998）实际编译并逐页检查：
 
 - 中文版 `paper/main.pdf`：8 页；承诺书 1 页；摘要独立 1 页；目录 1 页；正文 3 页；参考文献 1 页；附录 A-1。页眉、页码、字体正常。
-- 英文版 `paper/main_en.pdf`：8 页，结构与中文版逐页对应；Contents/Figure/Table/References/Appendix 名称正确。
-- `main.aux` / `main_en.aux` 中 `MainSolutionLastPage` 页码均为 6，与 `Page 6 of 6` 一致。
+- 英文版 `paper/main_en.pdf`：9 页；承诺书 1 页；摘要独立 1 页；目录 1 页；正文 4 页；参考文献 1 页；附录 A-1；Contents/Figure/Table/References/Appendix 名称正确。
+- `main.aux` 中 `MainSolutionLastPage` 为第 6 页（`Page 6 of 6`）；`main_en.aux` 中为第 7 页（`Page 7 of 7`）。
 - 图表/公式/引用接口另做临时测试文档（已删除、未提交）：equation 自动编号与 `\eqref`、双图 `subfigure` 并排、booktabs 三线表、`table*` 宽表、`\cite` 生成 `[1]` 参考文献，均编译通过、交叉引用正确。
 - Workbench 检查（本机 `D:\envs\ClaudeCode\python.exe`）：
 
