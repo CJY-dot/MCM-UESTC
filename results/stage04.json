@@ -1,0 +1,460 @@
+{
+  "schema": "mathodology.results/1",
+  "provenance": {
+    "baseline": "5e30f12e0156c00505ede070c532c30c5b8d45c6",
+    "source_sha256_lf": {
+      "stages/03_implementation/A/results/q1_summary.json": "0cc74d2ef17bd44d1e402a62d85c88de169077e17880102dfcd493d1edf3a141",
+      "stages/03_implementation/C/Q1_REPRODUCTION_RECORD.json": "3dfb0a68b03d9fcb0e9cf07e869e3aa8e1fd243dc5c4dfe153818de5d853349d",
+      "stages/03_implementation/A/q2_results/q2_summary.json": "ce9ce7636c36db866de2ee7f38a0a71377687fc45854d87649a6f2216c1905d0",
+      "stages/03_implementation/A/Q2_METRIC_SUPPLEMENT_SUMMARY.json": "7640337982134ab3c6de198a501495a4f675cd4b2aa54392e89c9d5b630bdc1d",
+      "stages/03_implementation/A/Q2_A2_EVIDENCE_MATRIX.json": "228468e69a4e5e435bfd916349393b86ed2bcac9853620b4eec1e0d11aaac858",
+      "stages/03_implementation/B/Q2_EVIDENCE_SUMMARY.json": "f4665b2ab31732c5a2fc3710276fded3b6cdd30102cb76366c1226dfa15f07b0",
+      "stages/03_implementation/B/q2_parameter_pack.json": "92d9e71a4d976201422a7eba765b329cdf5757c300252ef9d20e8c91a82f5115",
+      "stages/03_implementation/B/q2_window_manifest.json": "01890ea2a8efcd201338f6d7d3716233580c1d32cd403beef401c4de1cd3ff9e",
+      "stages/03_implementation/C/Q2_CLAIM_EVIDENCE_LEDGER.json": "23ad6aabc175a850ff51e2954fd64162c320e8a6fd12fd578f870433a5546577",
+      "stages/03_implementation/C/q3_experiment_summary.json": "53480224ca0b4624939f90f69c3e49f0389454610201a2ca3abaacc0914c23cf",
+      "stages/03_implementation/C/q3_revision_summary.json": "5b9f420e8c5ca98e547a7b744f0d3c28e834a1ee391a04201c2a1b1be4d99872",
+      "stages/03_implementation/C/Q3_EVIDENCE_LEDGER.json": "b46a8020152dedb05a4e3844a2980c155de79f34ea33e35188de23497116532f",
+      "stages/03_implementation/C/q3_experiment_config.json": "db06430a3b88c82cfb2be3a3daf1d913221e0cd443f01a83687df3ea94b99c71",
+      "stages/03_implementation/C/q3_revision_config.json": "637aed58adca605c91fe52302b373c8f5333d79edac5bfffcc93077bc54e05ca"
+    }
+  },
+  "values": {
+    "q1_complete": 9,
+    "q1_target": 17,
+    "q1_on_time": 3,
+    "q1_seat_targets": 6,
+    "q1_upper": 9,
+    "q1_old_upper": 14,
+    "q1_base_gap": 4.0,
+    "q1_alt_gap": 8.0,
+    "q1_alt_threshold": 6.0,
+    "q1_subsets": 131072,
+    "q1_max_overlap_s": 42,
+    "q1_plan_overlap_count": 2,
+    "q1_base_empty_s": 1400.0,
+    "q1_base_loaded_s": 1430.0,
+    "q1_excluded": 8,
+    "q1_cons_default": 3,
+    "q1_cons_strict": 4,
+    "q1_cons_diagnostic": 6,
+    "q1_cons_diagnostic_delay_s": 434.0,
+    "q2_samples": 8870,
+    "q2_train": 4765,
+    "q2_validation": 1148,
+    "q2_holdout": 1647,
+    "q2_excluded": 1310,
+    "q2_fit_train": 2258,
+    "q2_fit_validation": 556,
+    "q2_fit_holdout": 774,
+    "q2_pairs": 6000,
+    "q2_runs": 18000,
+    "q2_groups": 24,
+    "q2_decisions": 25407,
+    "q2_options": 56806,
+    "q2_s2_delta": 0.338,
+    "q2_s2_ci_low": 0.29639554723489225,
+    "q2_s2_ci_high": 0.3796044527651078,
+    "q2_s2_win": 169,
+    "q2_s2_tie": 331,
+    "q2_event_count": 49653,
+    "q2_visible_events": 0,
+    "q2_confirmed_competition": 0,
+    "q2_undeclared_paths": 8,
+    "q2_fit_layers": 38,
+    "q2_double_checkpoints": 6,
+    "q2_w01_source_censored": 1193,
+    "q2_w01_source_started": 2500,
+    "q2_w01_wait90_s": 634.25,
+    "q2_supply_gap_obs_p90_s": 329.75,
+    "q2_w07_source_censored": 706,
+    "q2_w07_source_started": 2000,
+    "q2_w07_wait90_s": 631.25,
+    "q2_s1_pairs": 500,
+    "q2_s2_pairs": 500,
+    "q3_pairs": 36,
+    "q3_runs": 108,
+    "q3_revision_pairs": 8,
+    "q3_revision_runs": 24,
+    "q3_f3b_c_recovery_s": 2180.5,
+    "q3_f3b_c_recovery_n": 3,
+    "q3_f3b_a_censor_s": 2580.0,
+    "q3_revision_reps": 2
+  },
+  "tables": {
+    "q1_cases": {
+      "columns": [
+        "情景",
+        "完工/EF任务",
+        "准点/座包目标",
+        "最小净距（归一单位）",
+        "已交总迟到（s）"
+      ],
+      "rows": [
+        [
+          "基准",
+          "9/17",
+          "3/6",
+          4.0,
+          0
+        ],
+        [
+          "净距阈值 6，原排序",
+          "6/17",
+          "2/6",
+          6.0,
+          0
+        ],
+        [
+          "净距阈值 6，备选排序",
+          "9/17",
+          "3/6",
+          8.0,
+          0
+        ],
+        [
+          "保守，默认搜索",
+          "3/17",
+          "1/6",
+          6.8999999999999915,
+          0
+        ],
+        [
+          "保守，扩展搜索且严格座包",
+          "4/17",
+          "1/6",
+          6.8999999999999915,
+          0
+        ],
+        [
+          "保守，扩展搜索且允许迟到",
+          "6/17",
+          "1/6",
+          6.8999999999999915,
+          434.0
+        ]
+      ],
+      "digits": [
+        0,
+        0,
+        0,
+        1,
+        0
+      ]
+    },
+    "q2_main": {
+      "columns": [
+        "窗口",
+        "配对重复",
+        "运输/EF",
+        "完工/EF",
+        "准点/目标",
+        "空载移动（车秒）",
+        "有载移动（车秒）"
+      ],
+      "rows": [
+        [
+          "W01",
+          500,
+          "4.226/17",
+          "4.204/17",
+          "1.612/6",
+          1131.867,
+          770.382592592592
+        ],
+        [
+          "W07",
+          500,
+          "4.176/18",
+          "4.176/18",
+          "1.572/6",
+          1088.062,
+          724.9220370370365
+        ]
+      ],
+      "digits": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2
+      ]
+    },
+    "q2_synthetic": {
+      "columns": [
+        "情景",
+        "策略",
+        "完工/EF",
+        "准点/目标",
+        "空载移动（车秒）",
+        "共同完工任务等待和（s）"
+      ],
+      "rows": [
+        [
+          "S1",
+          "FCFS",
+          "5.000/5",
+          "1.000/2",
+          1399.25,
+          2206.1620370370374
+        ],
+        [
+          "S1",
+          "Tight Margin",
+          "5.000/5",
+          "2.000/2",
+          1199.25,
+          1996.75
+        ],
+        [
+          "S1",
+          "Quantile Buffer",
+          "5.000/5",
+          "2.000/2",
+          1199.25,
+          1996.75
+        ],
+        [
+          "S2",
+          "FCFS",
+          "4.000/5",
+          "1.000/2",
+          1399.25,
+          1409.0
+        ],
+        [
+          "S2",
+          "Tight Margin",
+          "4.338/5",
+          "2.000/2",
+          1199.25,
+          1633.25
+        ],
+        [
+          "S2",
+          "Quantile Buffer",
+          "4.338/5",
+          "2.000/2",
+          1199.25,
+          1633.25
+        ]
+      ],
+      "digits": [
+        0,
+        0,
+        0,
+        0,
+        2,
+        2
+      ]
+    },
+    "q2_motion": {
+      "columns": [
+        "状态",
+        "慢行（m/s）",
+        "接近（m/s）",
+        "巡航（m/s）",
+        "加速（m/s²）",
+        "减速（m/s²）"
+      ],
+      "rows": [
+        [
+          "无吊载",
+          0.25,
+          0.375,
+          0.5,
+          0.02,
+          0.025
+        ],
+        [
+          "空钢包",
+          0.225,
+          0.3375,
+          0.45,
+          0.018,
+          0.0225
+        ],
+        [
+          "重包",
+          0.2,
+          0.3,
+          0.4,
+          0.016,
+          0.02
+        ]
+      ],
+      "digits": [
+        0,
+        3,
+        4,
+        2,
+        3,
+        4
+      ]
+    },
+    "q3_cases": {
+      "columns": [
+        "配置",
+        "配对数",
+        "EF/座包分母",
+        "完工 A/B/C",
+        "准点 A/B/C"
+      ],
+      "rows": [
+        [
+          "F0/Q1W01",
+          2,
+          "17/6",
+          "3 / 3 / 3",
+          "1 / 1 / 1"
+        ],
+        [
+          "F0/Q1W07",
+          2,
+          "18/6",
+          "4 / 4 / 4",
+          "1.5 / 1.5 / 1.5"
+        ],
+        [
+          "F1/Q1W01",
+          2,
+          "17/6",
+          "0 / 3 / 3",
+          "0 / 1 / 1"
+        ],
+        [
+          "F1/Q1W07",
+          2,
+          "18/6",
+          "0 / 4 / 4",
+          "0 / 1.5 / 1.5"
+        ],
+        [
+          "F2/Q1W01",
+          2,
+          "17/6",
+          "1 / 3 / 3",
+          "0 / 1 / 1"
+        ],
+        [
+          "F2/Q1W07",
+          2,
+          "18/6",
+          "2 / 3 / 3",
+          "0.5 / 1 / 1"
+        ],
+        [
+          "F3/S2",
+          3,
+          "5/2",
+          "4 / 4 / 4",
+          "1 / 1 / 2"
+        ],
+        [
+          "F3B/S2",
+          3,
+          "5/2",
+          "1 / 4 / 4",
+          "0 / 1 / 2"
+        ],
+        [
+          "F4/S2/0000s",
+          3,
+          "5/2",
+          "4 / 4 / 4",
+          "1 / 1 / 1"
+        ],
+        [
+          "F4/S2/0120s",
+          3,
+          "5/2",
+          "4 / 4 / 4",
+          "1 / 1 / 2"
+        ],
+        [
+          "F4/S2/0300s",
+          3,
+          "5/2",
+          "4 / 4 / 4",
+          "1 / 1 / 2"
+        ],
+        [
+          "F4/S2/0600s",
+          3,
+          "5/2",
+          "2 / 4 / 4",
+          "1 / 1 / 1"
+        ],
+        [
+          "F4/S2/1200s",
+          3,
+          "5/2",
+          "2 / 4 / 4",
+          "1 / 1 / 1"
+        ],
+        [
+          "F4/S2/2400s",
+          3,
+          "5/2",
+          "2 / 3 / 3",
+          "1 / 1 / 1"
+        ]
+      ],
+      "digits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "q3_revision": {
+      "columns": [
+        "配置",
+        "配对数",
+        "完工 A/B/C",
+        "准点 A/B/C",
+        "恢复已观测 A/B/C"
+      ],
+      "rows": [
+        [
+          "R1",
+          2,
+          "2 / 4 / 4",
+          "1 / 1 / 2",
+          "0 / 2 / 2"
+        ],
+        [
+          "R2",
+          2,
+          "2 / 4 / 4",
+          "1 / 2 / 2",
+          "0 / 2 / 2"
+        ],
+        [
+          "R3",
+          2,
+          "1 / 4 / 4",
+          "0 / 1 / 2",
+          "0 / 2 / 2"
+        ],
+        [
+          "R4",
+          2,
+          "1 / 4 / 4",
+          "0 / 1 / 2",
+          "0 / 2 / 2"
+        ]
+      ],
+      "digits": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}
