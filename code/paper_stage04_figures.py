@@ -1,5 +1,6 @@
 """Render Chinese manuscript figures from the frozen Q1–Q3 evidence."""
 
+import argparse
 from collections import defaultdict
 from hashlib import sha256
 import json
@@ -16,9 +17,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "figures"
-Q1 = ROOT / "local/stage03_a_q1/delivery"
 STAGE = ROOT / "stages/03_implementation"
-A, B, C = (STAGE / role for role in ("A", "B", "C"))
+A, C = (STAGE / role for role in ("A", "C"))
 SLATE, TEAL, BLUE, RUST = "#283B48", "#087E86", "#365B9F", "#AA5732"
 GOLD, GREY, PALE, LINE = "#DAA83E", "#6A7781", "#EDF3F4", "#DFE6EA"
 CRANES = ("2#150", "4#450", "3#450", "5#450", "1#150")
@@ -69,10 +69,6 @@ def export(fig, pdf, png, axes=()):
     plt.close(fig)
 
 
-def note(fig, message):
-    fig.text(.055, .036, message, fontsize=8, color=GREY, ha="left", va="bottom")
-
-
 def box(ax, x, y, w, h, label, *, color=TEAL, fill=PALE, ls="-", fs=10):
     ax.add_patch(FancyBboxPatch((x,y), w,h, boxstyle="round,pad=0.008,rounding_size=0.023",
                                 facecolor=fill, edgecolor=color, linewidth=1, linestyle=ls))
@@ -86,21 +82,19 @@ def arrow(ax, a, b, color=GREY, dashed=False):
 
 
 def system():
-    fig, ax = plt.subplots(figsize=(7.5,3.65))
+    fig, ax = plt.subplots(figsize=(7.5,3.15))
     fig.subplots_adjust(left=.035,right=.965,top=.96,bottom=.055)
     ax.set(xlim=(0,1), ylim=(0,1)); ax.axis("off")
-    for x, label in zip((.035,.30,.53,.785), ("转炉","LF 精炼","RH 精炼","连铸")):
-        box(ax,x,.77,.18,.12,label)
-    for left,right in ((.215,.30),(.48,.53),(.71,.785)):
+    box(ax,.035,.77,.18,.12,"转炉")
+    box(ax,.30,.77,.41,.12,"按计划经过 LF、RH 等精炼工序")
+    box(ax,.785,.77,.18,.12,"连铸")
+    for left,right in ((.215,.30),(.71,.785)):
         arrow(ax,(left,.83),(right,.83),TEAL)
-    ax.annotate("",(.785,.78),(.48,.78),arrowprops={
-        "arrowstyle":"-|>", "connectionstyle":"arc3,rad=.25", "color":TEAL, "lw":1.1})
-    ax.text(.035,.945,"重包按炉次指定的精炼路线进入连铸",fontsize=10,weight="bold")
+    ax.text(.035,.947,"重包运输",fontsize=10,weight="bold")
     box(ax,.035,.49,.70,.13,"EF 共轨五车 · 重包、空包、空车调位\n任务前序、唯一持有、资源容量与安全净距",color=BLUE)
     box(ax,.785,.48,.18,.15,"渡车、热修\n外部交接",color=GREY,fill="#F7F8F9",ls="--",fs=9.3)
     arrow(ax,(.875,.77),(.875,.635),dashed=True)
     arrow(ax,(.735,.555),(.785,.555),dashed=True)
-    ax.text(.035,.70,"空包吊离与翻渣纳入 EF 事件链，外部环节按许可接入",color=GREY,fontsize=8.6)
     for x,label,color in (
         (.035,"Q1 确定历时\n匀速预约",BLUE),(.36,"Q2 随机历时\n分段动力学",TEAL),
         (.685,"Q3 故障公告\n局部修复与滚动",RUST),
@@ -109,13 +103,12 @@ def system():
     arrow(ax,(.31,.235),(.36,.235))
     arrow(ax,(.635,.235),(.685,.235))
     ax.text(.035,.375,"三问共用事件、资源状态和独立可行性回放",fontsize=10,weight="bold")
-    ax.text(.035,.045,"路线由计划指定，LF 与 RH 可按工艺选用、跳过或交换顺序。",fontsize=8.5,color=GREY)
     export(fig,"stage04_system.pdf","stage04_system.png")
 
 
-def q1_input():
-    data = read(Q1/"base/fcfs/q1_dispatch_result.json")
-    runs = read(Q1/"q1_run_record.json")["runs"]
+def q1_input(delivery):
+    data = read(delivery/"base/fcfs/q1_dispatch_result.json")
+    runs = read(delivery/"q1_run_record.json")["runs"]
     canonical = json.dumps(data,sort_keys=True,ensure_ascii=False,allow_nan=False).encode("utf-8")
     expected = next(r["result_sha256"] for r in runs if r["scenario"]=="base" and r["policy"]=="fcfs")
     if sha256(canonical).hexdigest()!=expected:
@@ -125,17 +118,17 @@ def q1_input():
     return data
 
 
-def q1_gantt(data):
+def q1_gantt(data, delivery):
     horizon = data["horizon_s"]
     rows = sorted((t for t in data["tasks"] if t["status"]=="completed"),
                   key=lambda t:t["pickup_start_s"])
-    scenario = read(Q1/"base/q1_planning_scenario.json")
+    scenario = read(delivery/"base/q1_planning_scenario.json")
     labels = {"empty_ladle": "空包", "loaded": "重包"}
     load = {t["id"]: labels[t["load_state"]] for t in scenario["tasks"]}
     holds = {x["task_id"]:x for x in data["occupancy"] if x["role"] in
              {"refine_and_holding","slag_and_holding","casting"}}
-    fig, ax = plt.subplots(figsize=(7.5,4.1))
-    fig.subplots_adjust(left=.235,right=.98,top=.855,bottom=.17)
+    fig, ax = plt.subplots(figsize=(7.5,3.6))
+    fig.subplots_adjust(left=.20,right=.98,top=.84,bottom=.15)
     phases = (("release_s","pickup_start_s","#C9D7DD"),("pickup_start_s","drop_complete_s",TEAL),
               ("drop_complete_s","service_start_s",GOLD),("service_start_s","service_end_s",BLUE))
     for i, task in enumerate(rows):
@@ -161,7 +154,6 @@ def q1_gantt(data):
     handles.append(Line2D([0],[0],ls="--",linewidth=1,color=GREY,label="对应资源续占"))
     ax.legend(handles=handles,ncol=5,bbox_to_anchor=(0,1.05),loc="lower left",handlelength=1.4,
               columnspacing=1.1,borderaxespad=0,fontsize=8.1)
-    note(fig,"W06 条件见证 · FCFS · 9 项完工（确认 EF 17 项），按起吊顺序匿名编号。空心圆表示落包。")
     export(fig,"stage04_q1_gantt.pdf","stage04_q1_gantt.png")
 
 
@@ -180,8 +172,8 @@ def q1_tracks(data):
             raise ValueError("Discontinuous archived Q1 track.")
     if not data["gap"]["ok"]:
         raise ValueError("The source must be a validated reference witness.")
-    fig,ax=plt.subplots(figsize=(7.5,3.55))
-    fig.subplots_adjust(left=.119,right=.98,top=.86,bottom=.20)
+    fig,ax=plt.subplots(figsize=(7.5,3.25))
+    fig.subplots_adjust(left=.119,right=.98,top=.85,bottom=.17)
     gap_at=data["gap"]["time_s"]
     gap_x=[]
     colors=(GREY,BLUE,TEAL,RUST,GREY)
@@ -208,12 +200,10 @@ def q1_tracks(data):
     ax.set(xlim=(0,100),ylim=(-4,106),xlabel="时窗相对进度（%）",ylabel="轨道位置（归一化单位）")
     ax.legend(ncol=5,bbox_to_anchor=(0,1.02),loc="lower left",columnspacing=1.25)
     ax.grid(axis="y",color=LINE,alpha=.75)
-    note(fig,"W06 条件见证 · FCFS · 五车全窗 · 灰线为 150 t 车占轨，粗线段为待避移动。")
     export(fig,"stage04_q1_tracks.pdf","stage04_q1_tracks.png")
 
 
 def q2_calibration(matrix):
-    samples=read(B/"Q2_EVIDENCE_SUMMARY.json")["samples"]
     names={
         ("cast_duration/CC3/L0","lognormal"):"CC3 浇铸比例 · 对数正态",
         ("lf_duration/LF1/L0","block_pair"):"LF1 处理历时 · 邻炉配对",
@@ -222,8 +212,8 @@ def q2_calibration(matrix):
         ("slag_duration/3#倒渣位/L0","empirical"):"3号翻渣 · 单项经验",
     }
     rows={(v["stratum"],v["family"]):v for g in matrix["windows"].values() for v in g["active_random_strata"]}
-    fig,(left,right)=plt.subplots(1,2,figsize=(7.5,3.55))
-    fig.subplots_adjust(left=.30,right=.95,bottom=.255,top=.82,wspace=.24)
+    fig,(left,right)=plt.subplots(1,2,figsize=(7.5,3.12))
+    fig.subplots_adjust(left=.30,right=.95,bottom=.16,top=.80,wspace=.24)
     y=np.arange(len(names))
     for j,(key,label,color) in enumerate((("train","训练",BLUE),("validation","验证",TEAL),
                                          ("final_holdout","回顾留出",GOLD))):
@@ -240,10 +230,6 @@ def q2_calibration(matrix):
     right.set(yticks=y,yticklabels=[],xlabel="回顾留出 CDF 最大差",xlim=(0,.27))
     right.set_ylim(left.get_ylim())
     right.text(0,1.055,"冻结分布的留出评价",transform=right.transAxes,weight="bold",fontsize=9)
-    used=samples["included_in_model"]
-    fig.text(.055,.088,f"全账本 {samples['total']:,} 条 · 入模训练 {used['train']:,}／验证 {used['validation']:,}／留出 {used['final_holdout']:,}",
-             fontsize=8.2,color=GREY)
-    note(fig,"两窗用到的层及其回退方法。3号翻渣的两种方法沿用同一分层，样本不重复计数。")
     export(fig,"stage04_q2_calibration.pdf","stage04_q2_calibration.png",(left,right))
 
 
@@ -253,8 +239,8 @@ def q2_pairs(matrix):
     cohorts.extend((k,g["formal_replicates"],g["detail"]["paired"],False) for k,g in matrix["synthetic"]["formal"].items())
     comparisons=("tight_margin_minus_fcfs","quantile_buffer_minus_fcfs","quantile_buffer_minus_tight_margin")
     names=("余量 − FCFS","缓冲 − FCFS","缓冲 − 余量")
-    fig,axes=plt.subplots(1,2,figsize=(7.5,3.65))
-    fig.subplots_adjust(left=.18,right=.975,bottom=.22,top=.82,wspace=.22)
+    fig,axes=plt.subplots(1,2,figsize=(7.5,3.25))
+    fig.subplots_adjust(left=.18,right=.975,bottom=.17,top=.80,wspace=.22)
     for ax,(metric,label) in zip(axes,(("completed_ef","绑定工序完成差（项）"),
                                       ("on_time","准点座包数差（项）"))):
         for j,(name,color,marker) in enumerate(zip(names,(BLUE,TEAL,RUST),("o","s","^"))):
@@ -274,12 +260,11 @@ def q2_pairs(matrix):
     axes[1].tick_params(axis="y",labelleft=False)
     axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.01,1.05),fontsize=8.1,
                    columnspacing=.87,handlelength=.8,borderaxespad=0)
-    note(fig,"底纹为条件历史窗口，S1/S2 为合成竞争。横线为配对均值的 95% 区间，零宽区间显示为点。")
     export(fig,"stage04_q2_pairs.pdf","stage04_q2_pairs.png",axes)
 
 
 def q3_logic():
-    fig,ax=plt.subplots(figsize=(7.5,2.95))
+    fig,ax=plt.subplots(figsize=(7.5,2.65))
     fig.subplots_adjust(left=.025,right=.975,top=.96,bottom=.07)
     ax.set(xlim=(0,1),ylim=(0,1)); ax.axis("off")
     ax.text(.035,.94,"物理与信息时钟（示例顺序）",weight="bold",fontsize=10)
@@ -294,7 +279,6 @@ def q3_logic():
                     (.535,"局部修复\n必要时扩窗"),(.785,"连续可行性核验\n提交首项动作")):
         box(ax,x,.21,.18,.2,label,color=TEAL,fs=9.5)
     for x in (.215,.465,.715): arrow(ax,(x,.31),(x+.07,.31),TEAL)
-    ax.text(.035,.07,"物理门约束工艺，公告约束决策。恢复许可后才核验与提交可执行的续行。",fontsize=8.5,color=GREY)
     export(fig,"stage04_q3_logic.pdf","stage04_q3_logic.png")
 
 
@@ -305,35 +289,53 @@ def q3_revision():
     groups=[summary["groups"][key] for key in groupkeys]
     if any(g["paired_n"]!=2 for g in groups):
         raise ValueError("Use the two paired PR22 repetitions for each scenario.")
-    fig,axes=plt.subplots(1,2,figsize=(7.5,3.7))
-    fig.subplots_adjust(left=.26,right=.97,top=.82,bottom=.22,wspace=.27)
-    for ax,(metric,stop,label) in zip(axes,(("completed_ef",5,"EF 完工（项；分母 5）"),
-                                            ("on_time",2,"准点座包（项；分母 2）"))):
-        for j,(policy,pname,color,marker) in enumerate(
-                zip("ABC",("固定参考","局部修复","滚动修复"),(GREY,TEAL,RUST),("o","s","^"))):
-            for i,group in enumerate(groups):
-                stat=group["policies"][policy]["metrics"][metric]
-                if stat["n"]!=2:
-                    raise ValueError("Incomplete PR22 metric.")
-                value, yi=stat["mean"], i+(j-1)*.23
-                ax.scatter(value,yi,c=color,marker=marker,s=26,label=pname if i==0 else None,zorder=3)
-                ax.text(value+.06*stop,yi,f"{value:g}",ha="left",va="center",fontsize=8,color=color)
-        ax.set(xlim=(-.1*stop,1.11*stop),ylim=(3.52,-.52),xlabel=label,xticks=range(stop+1))
+    fig,axes=plt.subplots(1,2,figsize=(7.5,3.2))
+    fig.subplots_adjust(left=.24,right=.965,top=.81,bottom=.17,wspace=.24)
+    seats, recovery = axes
+    for j,(policy,pname,color,marker) in enumerate(
+            zip("ABC",("固定参考","局部修复","滚动修复"),(GREY,TEAL,RUST),("o","s","^"))):
+        for i,group in enumerate(groups):
+            row=group["policies"][policy]
+            stats=row["metrics"]
+            y=i+(j-1)*.24
+            on_time=stats["on_time"]
+            assert on_time["n"]==2
+            seats.scatter(on_time["mean"],y,c=color,marker=marker,s=31,
+                          label=pname if i==0 else None,zorder=3)
+            if row["recovery"].get("right_censored")==2:
+                bound=stats["recovery_censor_lower_s"]
+                assert bound["n"]==2 and stats["recovery_elapsed_s"]["n"]==0
+                x=bound["mean"]
+                recovery.scatter(x,y,edgecolor=color,facecolor="white",s=23,zorder=4)
+                recovery.annotate("",(x+105,y),(x,y),arrowprops={
+                    "arrowstyle":"->","color":color,"lw":1.15,"shrinkA":3,"shrinkB":0})
+            else:
+                observed=stats["recovery_elapsed_s"]
+                assert row["recovery"].get("observed")==2 and observed["n"]==2
+                recovery.scatter(observed["mean"],y,c=color,marker=marker,s=31,zorder=3)
+    seats.set(xlim=(-.15,2.23),xlabel="准点座包（项）",xticks=(0,1,2))
+    recovery.set(xlim=(1350,2990),xlabel="从故障到恢复（s）",xticks=(1400,1800,2200,2600))
+    for ax in axes:
+        ax.set_ylim(3.52,-.52)
         ax.set_yticks(range(4),labels=names); ax.grid(axis="x",color=LINE)
     axes[1].tick_params(axis="y",labelleft=False)
     axes[0].legend(ncol=3,loc="lower left",bbox_to_anchor=(-.03,1.05),fontsize=8.3,
                    columnspacing=1.1,handlelength=.8,borderaxespad=0)
-    note(fig,"PR #22 合成注入 · 每情景 2 对。点为同组均值，公开汇总未提供逐重复点。")
     export(fig,"stage04_q3_revision.pdf","stage04_q3_revision.png",axes)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--public-only", action="store_true")
+    parser.add_argument("--q1-delivery", type=Path, default=ROOT/"local/stage03_a_q1/delivery")
+    parser.add_argument("--svg-preview", action="store_true")
+    args = parser.parse_args()
     configure()
     OUT.mkdir(exist_ok=True)
     system()
-    if "--public-only" not in sys.argv:
-        q1=q1_input()
-        q1_gantt(q1)
+    if not args.public_only:
+        q1=q1_input(args.q1_delivery)
+        q1_gantt(q1,args.q1_delivery)
         q1_tracks(q1)
     matrix=read(A/"Q2_A2_EVIDENCE_MATRIX.json")
     q2_calibration(matrix)

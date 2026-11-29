@@ -115,6 +115,12 @@ def extract_q2(data, values, tables):
         q2_fit_layers=samples["training_strata_matching_public_policy"],
         q2_double_checkpoints=benchmark["remaining_after_necessary_screen"][2],
     )
+    strata = {
+        row["stratum"]: row["held_out_metrics"]["cdf_distance"]
+        for window in a2["windows"].values() for row in window["active_random_strata"]
+    }
+    for layer, name in (("cast_duration/CC3/L0", "cc3"), ("lf_duration/LF1/L0", "lf1")):
+        values[f"q2_{name}_cdf_gap"] = {"value": strata[layer], "digits": 3}
     rows = []
     for row in metrics["experiments"]:
         if row["condition"] != "main":
@@ -183,6 +189,27 @@ def extract_q3(family, revision, values, tables):
     values["q3_f3b_a_censor_s"] = f3b["A"]["metrics"]["recovery_censor_lower_s"]["mean"]
     values["q3_revision_reps"] = next(iter(revision["groups"].values()))["paired_n"]
     assert all(g["paired_n"] == values["q3_revision_reps"] for g in revision["groups"].values())
+    groups = [entry for _, entry in sorted(revision["groups"].items())]
+    for g in groups:
+        assert g["policies"]["A"]["recovery"].get("right_censored") == g["paired_n"]
+        assert all(g["policies"][p]["recovery"].get("observed") == g["paired_n"] for p in ("B", "C"))
+        assert min(g["policies"][p]["metrics"]["min_gap_m"]["mean"] for p in ("A", "B", "C")) == 16.0
+    values["q3_r_equal_recovery_s"] = groups[1]["policies"]["C"]["metrics"]["recovery_elapsed_s"]["mean"]
+    for i, payload in ((2, "no_load"), (3, "loaded")):
+        stop = next(event for event in groups[i]["policies"]["C"]["interlock_times"]
+                    if event["kind"] == "crane_outage" and event["load"] == payload)
+        values[f"q3_r{i+1}_stop_x_m"] = {"value": stop["stop_x_m"], "digits": 2, "unit": "m"}
+    recovery_differences = [
+        g["policies"]["B"]["metrics"]["recovery_elapsed_s"]["mean"]
+        - g["policies"]["C"]["metrics"]["recovery_elapsed_s"]["mean"]
+        for g in groups
+    ]
+    assert recovery_differences[1] == 0 and all(
+        math.isclose(recovery_differences[i], recovery_differences[0]) for i in (2, 3)
+    )
+    values["q3_r_rolling_recovery_gain_s"] = {
+        "value": recovery_differences[0], "digits": 1, "unit": "s",
+    }
     for data, table_name, replicates in [(family, "q3_cases", "samples"),
                                         (revision, "q3_revision", "paired_n")]:
         rows = []
@@ -218,6 +245,32 @@ def main():
     values, tables = {}, {}
     extract_q1(data["q1"], data["q1c"], values, tables)
     extract_q2(data, values, tables)
+    sensitivity_labels = {
+        "main": "名义条件",
+        "scale_low": "尺度 3 m/归一单位",
+        "scale_high": "尺度 5 m/归一单位",
+        "layout_crowded": "拥挤初态",
+        "motion_slow": "速度与加减速乘 0.8",
+        "motion_fast": "速度与加减速乘 1.2",
+        "clearance_low": "净距 12 m",
+        "clearance_high": "净距 24 m",
+        "quantile_p75": "缓冲分位 P75",
+        "quantile_p95": "缓冲分位 P95",
+        "lf1_empirical": "LF1 独立经验抽样",
+    }
+    experiments = {(item["condition"], item["window"]): item for item in data["q2"]["experiments"]}
+    sensitivity_rows = []
+    for condition, label in sensitivity_labels.items():
+        pair = [experiments[condition, window] for window in ("Q1W01", "Q1W07")]
+        assert pair[0]["replicates"] == pair[1]["replicates"]
+        stats = [item["statistics"]["quantile_buffer"] for item in pair]
+        sensitivity_rows.append([label, pair[0]["replicates"], *(
+            stat[metric]["mean"] for stat in stats for metric in ("completed_ef", "on_time")
+        )])
+    tables["q2_sensitivity"] = table(
+        ["条件", "重复/窗", "W01 完工", "W01 准点", "W07 完工", "W07 准点"],
+        sensitivity_rows, [0, 0, 3, 3, 3, 3],
+    )
     nominal = data["q2_parameters"]["motion_profile"]["kinematic_sensitivities"]["nominal"]
     motion_rows = []
     for state, label in (("no_load", "无吊载"), ("empty_ladle", "空钢包"), ("loaded", "重包")):
