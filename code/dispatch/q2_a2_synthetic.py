@@ -46,6 +46,7 @@ RESULT_ROWS = {
 }
 CANDIDATE_TIMES = ("arrival_s", "buffer_s", "drop_s", "drop_start_s", "lift_s", "parking_end_s",
                    "parking_position_m", "pickup_s", "released_s", "reserved_at_s")
+DELIVERED_TIMES = {*CANDIDATE_TIMES, "delivered_s", "pickup_start_s"}
 PAIRS = (("fcfs", "tight_margin"), ("fcfs", "quantile_buffer"),
          ("tight_margin", "quantile_buffer"))
 CRITERIA = ("completed_ef", "on_time", "unserved_targets", "late_total_s")
@@ -364,10 +365,10 @@ def check_detail_result(policy, result, case, settings, tape):
         if not isinstance(rows, list) or any(not isinstance(row, dict) or not required <= row.keys()
                                              for row in rows):
             raise ValueError(f"Incomplete or malformed synthetic {table}: {policy}.")
-    for task in result["tasks"]:
-        reasons = task["reasons"]
-        if not isinstance(reasons, list) or any(not isinstance(reason, str) for reason in reasons):
-            raise ValueError(f"Malformed synthetic task reasons: {policy}.")
+    check_task_rows(result["tasks"], policy)
+    if any(type(row["demand"]) is not int or row["demand"] != 1
+           or type(row["retained_at_horizon"]) is not bool for row in result["occupancy"]):
+        raise ValueError(f"Malformed synthetic occupancy demand or retention: {policy}.")
     for decision in result["decisions"]:
         candidates = decision["candidates"]
         required = {"task_id", "crane_id", "margin_s", *CANDIDATE_TIMES}
@@ -390,6 +391,28 @@ def check_detail_result(policy, result, case, settings, tape):
     clearance = verify(case, settings, result, tape)
     if result["gap"] != clearance or metrics["min_gap"] != clearance["min_gap"]:
         raise ValueError(f"Invalid synthetic clearance result: {policy}.")
+
+
+def check_task_rows(tasks, policy):
+    base = set(RESULT_ROWS["tasks"].split())
+    for task in tasks:
+        reasons = task["reasons"]
+        if not isinstance(reasons, list) or any(not isinstance(reason, str) for reason in reasons):
+            raise ValueError(f"Malformed synthetic task reasons: {policy}.")
+        if type(task["required_in_ef_scope"]) is not bool:
+            raise ValueError(f"Malformed synthetic task scope flag: {policy}.")
+        if task["drop_complete_s"] is None:
+            if set(task) != base or task["crane_id"] is not None:
+                raise ValueError(f"Malformed synthetic undelivered task: {policy}.")
+            continue
+        required = base | DELIVERED_TIMES | {"source", "receiver", "margin_s"}
+        service = task.keys() & {"service_start_s", "service_end_s"}
+        if (set(task) != required | service
+                or any(not isinstance(task[key], str) for key in ("source", "receiver", "crane_id"))
+                or any(not finite_number(task[key]) for key in DELIVERED_TIMES | service)
+                or (task["margin_s"] is not None and not finite_number(task["margin_s"]))
+                or task["delivered_s"] != task["drop_complete_s"]):
+            raise ValueError(f"Incomplete or malformed synthetic delivered task: {policy}.")
 
 
 def check_shared_candidates(runs):

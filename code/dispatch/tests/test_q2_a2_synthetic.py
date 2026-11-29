@@ -195,6 +195,26 @@ class FormalArchiveTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "shared dispatch prefix"):
                     self.detail()
 
+    def test_delivered_task_fields_and_exact_record_types(self):
+        first, second = self.fixtures["S1"]
+        for field in ("source", "receiver", "delivered_s"):
+            with self.subTest(field=field):
+                row = deepcopy(first)
+                task = next(task for task in row["results"]["fcfs"]["tasks"] if task["drop_complete_s"] is not None)
+                del task[field]
+                self.write_group("S1", [row, second])
+                with self.assertRaisesRegex(ValueError, "malformed synthetic delivered task"):
+                    self.detail()
+        for table, field, wrong_type in (("tasks", "required_in_ef_scope", 1),
+                                          ("occupancy", "demand", True),
+                                          ("occupancy", "retained_at_horizon", 1)):
+            with self.subTest(field=field):
+                row = deepcopy(first)
+                row["results"]["fcfs"][table][0][field] = wrong_type
+                self.write_group("S1", [row, second])
+                with self.assertRaisesRegex(ValueError, r"Malformed synthetic (occupancy|task scope)"):
+                    self.detail()
+
     def test_generated_runs_allow_explicitly_unstarted_groups(self):
         (self.archive / "S2_main.jsonl.gz").unlink()
         self.assertEqual(set(synthetic.summarize_details(self.archive, self.configs, {"S1"})), {"S1"})
