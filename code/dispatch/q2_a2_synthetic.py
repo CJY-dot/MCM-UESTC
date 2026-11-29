@@ -35,6 +35,17 @@ ARCHIVE_SCALARS = OUTCOMES + (
     "censored_wait_count", "empty_wait_s", "handling_s", "braking_s",
     "hot_ladle_window_exposure_s", "hard_violations",
 )
+RESULT_ROWS = {
+    "tasks": "task_id scope source_admission required_in_ef_scope status reasons wait_censored_s "
+             "plan_target_s crane_id drop_complete_s",
+    "events": "event_id event_type heat_id ladle_id task_id time_s visible_at_s",
+    "trajectories": "a crane_id gear ladle_id load_state mode t0_s t1_s task_id v0 v1 x0 x1",
+    "occupancy": "demand end_event_id end_s ladle_id resource_id retained_at_horizon role "
+                 "start_event_id start_s task_id",
+    "decisions": "candidates chosen_crane_id chosen_task_id now_s strategy",
+}
+CANDIDATE_TIMES = ("arrival_s", "buffer_s", "drop_s", "drop_start_s", "lift_s", "parking_end_s",
+                   "parking_position_m", "pickup_s", "released_s", "reserved_at_s")
 PAIRS = (("fcfs", "tight_margin"), ("fcfs", "quantile_buffer"),
          ("tight_margin", "quantile_buffer"))
 CRITERIA = ("completed_ef", "on_time", "unserved_targets", "late_total_s")
@@ -245,12 +256,27 @@ def unique_json_keys(pairs):
     return result
 
 
+def finite_number(value):
+    return type(value) in (int, float) and isfinite(value)
+
+
+def finite_json_float(value):
+    number = float(value)
+    if not isfinite(number):
+        raise ValueError(f"Non-finite synthetic archive number: {value}.")
+    return number
+
+
+def read_archive_json(payload):
+    return json.loads(payload, object_pairs_hook=unique_json_keys,
+                      parse_float=finite_json_float, parse_constant=finite_json_float)
+
+
 def detail_from_archive(archive, configs):
     """Require both frozen formal groups when accepting an existing archive."""
     if set(configs) != SCENARIOS.keys():
         raise ValueError("Formal synthetic verification requires both S1 and S2.")
-    saved = json.loads((archive / "configuration.json").read_text(encoding="utf-8-sig"),
-                       object_pairs_hook=unique_json_keys)
+    saved = read_archive_json((archive / "configuration.json").read_text(encoding="utf-8-sig"))
     if digest(saved) != digest(configuration(configs)):
         raise ValueError("Existing synthetic archive was generated under another configuration.")
     return summarize_details(archive, configs, SCENARIOS)
@@ -278,7 +304,7 @@ def summarize_details(archive, configs, started):
         with gzip.open(source, "rt", encoding="utf-8") as stream:
             for line_no, line in enumerate(stream, 1):
                 try:
-                    row = json.loads(line, object_pairs_hook=unique_json_keys)
+                    row = read_archive_json(line)
                     if not isinstance(row, dict) or set(row) != {"replicate_id", "tape", "tape_sha256", "results"}:
                         raise ValueError("Incomplete or unexpected synthetic record fields.")
                     replicate = row["replicate_id"]
@@ -294,6 +320,7 @@ def summarize_details(archive, configs, started):
                         raise ValueError("Synthetic results must contain exactly the three frozen strategies.")
                     for policy, result in runs.items():
                         check_detail_result(policy, result, case, settings, expected)
+                    check_shared_candidates(runs)
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     raise ValueError(f"{source.name} line {line_no}: {exc}") from exc
                 common = set.intersection(*({t["task_id"] for t in r["tasks"] if t["status"] == "completed"}
@@ -326,26 +353,59 @@ def summarize_details(archive, configs, started):
 
 
 def check_detail_result(policy, result, case, settings, tape):
-    row_lists = ("tasks", "events", "trajectories", "occupancy", "decisions")
-    fields = {"schema", "strategy", "witness_mode", "unit", "horizon_s", "gap", "metrics", *row_lists}
+    fields = {"schema", "strategy", "witness_mode", "unit", "horizon_s", "gap", "metrics", *RESULT_ROWS}
     if (not isinstance(result, dict) or set(result) != fields
             or result["schema"] != "mcm-uestc.q2-dispatch-result/1" or result["strategy"] != policy
-            or not isinstance(result["gap"], dict)
-            or any(not isinstance(result[name], list) for name in row_lists)
-            or any(not isinstance(row, dict) for name in row_lists for row in result[name])):
+            or not isinstance(result["gap"], dict)):
         raise ValueError(f"Malformed synthetic strategy result: {policy}.")
+    for table, columns in RESULT_ROWS.items():
+        rows = result[table]
+        required = set(columns.split())
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or not required <= row.keys()
+                                             for row in rows):
+            raise ValueError(f"Incomplete or malformed synthetic {table}: {policy}.")
+    for task in result["tasks"]:
+        reasons = task["reasons"]
+        if not isinstance(reasons, list) or any(not isinstance(reason, str) for reason in reasons):
+            raise ValueError(f"Malformed synthetic task reasons: {policy}.")
+    for decision in result["decisions"]:
+        candidates = decision["candidates"]
+        required = {"task_id", "crane_id", "margin_s", *CANDIDATE_TIMES}
+        if not isinstance(candidates, list) or any(
+            not isinstance(option, dict) or set(option) != required
+            or any(not finite_number(option[key]) for key in CANDIDATE_TIMES)
+            or (option["margin_s"] is not None and not finite_number(option["margin_s"]))
+            for option in candidates
+        ):
+            raise ValueError(f"Incomplete or malformed synthetic candidates: {policy}.")
     metrics = result["metrics"]
     if not isinstance(metrics, dict) or set(metrics) != {*ARCHIVE_SCALARS, "waiting_s"}:
         raise ValueError(f"Incomplete or invalid synthetic outcome metrics: {policy}.")
     waiting = metrics["waiting_s"]
     if (not isinstance(waiting, dict) or set(waiting) != {"pickup", "path", "drop", "seat"}
-            or any(type(value) not in (float, int) or not isfinite(value)
-                   for value in [*(metrics[key] for key in ARCHIVE_SCALARS), *waiting.values()])
+            or any(not finite_number(value) for value in (*[metrics[key] for key in ARCHIVE_SCALARS],
+                                                          *waiting.values()))
             or metrics["hard_violations"] != 0):
         raise ValueError(f"Incomplete or invalid synthetic outcome metrics: {policy}.")
     clearance = verify(case, settings, result, tape)
     if result["gap"] != clearance or metrics["min_gap"] != clearance["min_gap"]:
         raise ValueError(f"Invalid synthetic clearance result: {policy}.")
+
+
+def check_shared_candidates(runs):
+    # A common tape and dispatch prefix imply the same feasible option inventory
+    # before another policy-dependent choice can change the state.
+    snapshots = {}
+    for run in runs.values():
+        prefix = ()
+        for decision in run["decisions"]:
+            options = {(item["task_id"], item["crane_id"]): item for item in decision["candidates"]}
+            snapshot = (decision["now_s"], options)
+            if snapshots.setdefault(prefix, snapshot) != snapshot:
+                raise ValueError("Synthetic strategies disagree on candidates at a shared dispatch prefix.")
+            prefix += ((decision["chosen_task_id"], decision["chosen_crane_id"]),)
+        if snapshots.setdefault(prefix, None) is not None:
+            raise ValueError("Synthetic strategies disagree on termination at a shared dispatch prefix.")
 
 
 def run(args):

@@ -153,6 +153,48 @@ class FormalArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate.*'master_seed'"):
             self.detail()
 
+    def test_missing_nested_fields_and_nonfinite_values(self):
+        first, second = self.fixtures["S1"]
+        for field in ("buffer_s", "parking_end_s"):
+            damaged = deepcopy(first)
+            del damaged["results"]["fcfs"]["decisions"][0]["candidates"][0][field]
+            self.write_group("S1", [damaged, second])
+            with self.assertRaisesRegex(ValueError, "malformed synthetic candidates"):
+                self.detail()
+        damaged = deepcopy(first)
+        damaged["results"]["fcfs"]["tasks"][0]["reasons"] = {}
+        self.write_group("S1", [damaged, second])
+        with self.assertRaisesRegex(ValueError, "synthetic task reasons"):
+            self.detail()
+        damaged = deepcopy(first)
+        damaged["results"]["fcfs"]["decisions"][0]["candidates"][0]["parking_end_s"] = float("nan")
+        nonfinite = json.dumps(damaged)
+        for number in ("NaN", "1e309"):
+            self.write_group("S1", [nonfinite.replace("NaN", number), second])
+            with self.assertRaisesRegex(ValueError, "Non-finite synthetic archive number"):
+                self.detail()
+
+    def test_relabelled_fifo_with_hidden_or_rescored_competitor_fails(self):
+        first, second = self.fixtures["S1"]
+        for change in ("delete", "rescore"):
+            with self.subTest(change=change):
+                row = deepcopy(first)
+                renamed = deepcopy(row["results"]["fcfs"])
+                renamed["strategy"] = "tight_margin"
+                for decision in renamed["decisions"]:
+                    decision["strategy"] = "tight_margin"
+                    if len(decision["candidates"]) > 1:
+                        chosen = next(option for option in decision["candidates"]
+                                      if option["task_id"] == decision["chosen_task_id"])
+                        if change == "delete":
+                            decision["candidates"] = [chosen]
+                        else:
+                            chosen["margin_s"] = -1000000.0
+                row["results"]["tight_margin"] = renamed
+                self.write_group("S1", [row, second])
+                with self.assertRaisesRegex(ValueError, "shared dispatch prefix"):
+                    self.detail()
+
     def test_generated_runs_allow_explicitly_unstarted_groups(self):
         (self.archive / "S2_main.jsonl.gz").unlink()
         self.assertEqual(set(synthetic.summarize_details(self.archive, self.configs, {"S1"})), {"S1"})
