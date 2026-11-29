@@ -66,4 +66,4 @@ python -B .agents/skills/mathodology-workbench/scripts/mtd.py check --compile
 
 ## 7. 提交状态
 
-按成员 B 要求，本轮只做修订，不推送、不创建 PR。改动保留在本地 `stage04-b-bilingual-revision` 分支，等待审查。
+分支已推送；PR #25 已创建（base `main`），等待负责人审查。本轮没有直接合并。
