@@ -1,0 +1,63 @@
+% English paper entry. It shares the preamble, results interface and section numbering with main.tex.
+% Compile with XeLaTeX. Run the Workbench sync command to generate results.tex.
+% The commitment page stays the same school Chinese original in both versions.
+\documentclass[12pt,letterpaper,scheme=plain,fontset=none]{ctexart}
+\newif\ifpaperen
+\paperentrue
+\input{preamble}
+
+\newcommand{\PaperTitle}{Steel Ladle Turnaround and Production Scheduling}
+\hypersetup{pdftitle={\PaperTitle}}
+
+\begin{document}
+
+% Page 1: school commitment form (not counted toward the 25 pages).
+\pagenumbering{gobble}
+\pagestyle{empty}
+\input{commitment}
+
+% Page 2: Summary Sheet. It is counted as page 1 of the solution even though no number is shown.
+\clearpage
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
+\thispagestyle{empty}
+\input{frontmatter/summary_en}
+
+% Table of contents and body share one page count.
+\clearpage
+\pagestyle{schoolbody}
+\begin{center}
+{\Large\sffamily \PaperTitle\par}
+\end{center}
+{\sffamily\hypersetup{linkcolor=blue}\tableofcontents}
+\thispagestyle{schoolbody}
+
+\clearpage
+\input{sections/en/01_introduction}
+\input{sections/en/02_problem_analysis}
+\input{sections/en/03_data_assumptions}
+\input{sections/en/04_scheduling_model}
+\input{sections/en/05_scenario_deterministic}
+\input{sections/en/06_scenario_stochastic}
+\input{sections/en/07_scenario_fault}
+\input{sections/en/08_evaluation}
+\input{sections/en/09_conclusion}
+
+\clearpage
+\bibliographystyle{plain}
+\bibliography{references}
+
+% End of the counted region; the appendix below is excluded from the 25 pages.
+\label{MainSolutionLastPage}
+\label{SolutionLastPage}
+
+% Appendix: own numbering A-1, A-2, ... and no "of Y" header.
+\clearpage
+\hypersetup{pageanchor=false}
+\pagenumbering{arabic}
+\renewcommand{\thepage}{A-\arabic{page}}
+\pagestyle{appendixbody}
+\appendix
+\input{appendix/appendix_en}
+
+\end{document}

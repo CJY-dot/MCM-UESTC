@@ -58,6 +58,7 @@ desktop.ini
 **/paper/results.tex
 **/paper/tables/
 **/paper/main.pdf
+**/paper/main_en.pdf
 **/paper/**/*.aux
 **/paper/**/*.bbl
 **/paper/**/*.blg
